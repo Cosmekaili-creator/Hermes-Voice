@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_PERSONA } from '$lib/persona/types';
+import { DEFAULT_PERSONA } from '#lib/persona/types.ts';
 import {
 	APPROVAL_TOKEN_TTL_MS,
 	approvalPolicy,

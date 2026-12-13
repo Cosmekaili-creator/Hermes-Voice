@@ -4,14 +4,14 @@ import {
 	applyEnvUpdatesInProcess,
 	writeEnvFileAtomic,
 	type EnvUpdates
-} from '$lib/server/envFile.server';
+} from '#lib/server/envFile.server.ts';
 import {
 	clearSetupCookie,
 	getSetupMode,
 	requireSetupOrOwner,
 	revokeBootstrapInProcess
-} from '$lib/server/setupMode.server';
-import { clearSessionCookie, isStrongVoiceKey } from '$lib/server/auth';
+} from '#lib/server/setupMode.server.ts';
+import { clearSessionCookie, isStrongVoiceKey } from '#lib/server/auth.ts';
 import {
 	defaultHermesBase,
 	ensureBindingsImported,
@@ -20,10 +20,10 @@ import {
 	voiceKeyTaken,
 	writeBindingsAtomic,
 	type Binding
-} from '$lib/server/bindings.server';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { sameHermesBase, validateHermesApiBase } from '$lib/server/setupProbes.server';
+} from '#lib/server/bindings.server.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { sameHermesBase, validateHermesApiBase } from '#lib/server/setupProbes.server.ts';
 
 function strField(body: unknown, key: string): string | null {
 	if (!body || typeof body !== 'object') return null;

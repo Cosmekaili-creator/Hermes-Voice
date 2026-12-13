@@ -1,13 +1,13 @@
-import { pulse } from '$lib/haptics';
+import { pulse } from '#lib/haptics.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
-import { getLocale, t, type MessageKey, type VoiceErrorCode } from '$lib/i18n';
-import { DEFAULT_PERSONA, type VoicePersona } from '$lib/persona/types';
-import { CAPABILITY_MATRIX } from '$lib/providers/matrix';
-import type { ProviderId } from '$lib/providers/types';
-import type { PublicTask, TaskBusEvent } from '$lib/server/tasks/types';
+import { getLocale, t, type MessageKey, type VoiceErrorCode } from '#lib/i18n/index.ts';
+import { DEFAULT_PERSONA, type VoicePersona } from '#lib/persona/types.ts';
+import { CAPABILITY_MATRIX } from '#lib/providers/matrix.ts';
+import type { ProviderId } from '#lib/providers/types.ts';
+import type { PublicTask, TaskBusEvent } from '#lib/server/tasks/types.ts';
 import { createMicCapture, type CaptureHandle } from './audioCapture';
 import { createPlayback, type PlaybackHandle } from './audioPlayback';
-import { createSseParseState, pushSseChunk } from '$lib/sseParse';
+import { createSseParseState, pushSseChunk } from '#lib/sseParse.ts';
 import { createCaptionDebugger } from './captionDebug';
 import {
 	advanceCaptionBreaks,
@@ -70,7 +70,7 @@ import { createTaskStream } from './taskStream';
 import { approvalSummary, isAffirmative, needsApproval, type PendingApproval } from './approvals';
 import { applyOrbitEvent, orbitFromSnapshot, type OrbitTask } from './orbit';
 import type { Timeline } from './timeline.svelte';
-import { sanitizeCards, type ResultCard } from '$lib/cards';
+import { sanitizeCards, type ResultCard } from '#lib/cards.ts';
 
 export type CaptionPhase = 'hidden' | 'live' | 'fading';
 

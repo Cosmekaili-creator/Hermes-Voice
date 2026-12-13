@@ -1,7 +1,7 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { requireVoiceKey } from '$lib/server/auth';
-import { hermesOff, personaFromBinding } from '$lib/server/bindings.server';
-import { streamHermesChat } from '$lib/server/hermes';
+import { requireVoiceKey } from '#lib/server/auth.ts';
+import { hermesOff, personaFromBinding } from '#lib/server/bindings.server.ts';
+import { streamHermesChat } from '#lib/server/hermes.ts';
 import {
 	buildMemoryReviewPrompt,
 	MAX_REVIEW_BODY_BYTES,
@@ -14,10 +14,10 @@ import {
 	seenRecently,
 	sanitizeTranscriptTurns,
 	transcriptFingerprint
-} from '$lib/server/memoryReview.server';
-import { handleLocalMemoryFlush } from '$lib/server/memory/route.server';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforcePrincipalRateLimit, enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
+} from '#lib/server/memoryReview.server.ts';
+import { handleLocalMemoryFlush } from '#lib/server/memory/route.server.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforcePrincipalRateLimit, enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
 
 const MAX_CONCURRENT_REVIEWS_PER_BINDING = 2;
 

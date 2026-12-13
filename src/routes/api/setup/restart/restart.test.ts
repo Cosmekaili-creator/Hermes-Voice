@@ -8,11 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // The real scheduleSelfRestart() calls process.kill(process.pid, 'SIGTERM') — invoking
 // it for real here would kill the vitest worker process itself. Mock it so the tests
 // can assert the handler resolves/returns without actually triggering a restart.
-vi.mock('$lib/server/selfRestart.server', () => ({
+vi.mock('#lib/server/selfRestart.server.ts', () => ({
 	scheduleSelfRestart: vi.fn()
 }));
 
-import { scheduleSelfRestart } from '$lib/server/selfRestart.server';
+import { scheduleSelfRestart } from '#lib/server/selfRestart.server.ts';
 import { POST } from './+server';
 
 const ENV_KEYS = [

@@ -4,7 +4,7 @@ import {
 	MAX_IDLE_CHECKIN_MS,
 	MIN_HANDS_FREE_SILENCE_MS,
 	MIN_IDLE_CHECKIN_MS
-} from '$lib/persona/types';
+} from '#lib/persona/types.ts';
 import {
 	handsFreeTurnDetectionFor,
 	OPENAI_HANDS_FREE_TURN_DETECTION,

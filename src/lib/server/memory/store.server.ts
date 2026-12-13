@@ -14,7 +14,7 @@
 import { chmod, copyFile, mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { getActiveProvider } from '$lib/providers/active.server';
+import { getActiveProvider } from '#lib/providers/active.server.ts';
 import { bindingXaiKey, hermesOff, personaFromBinding, type Binding } from '../bindings.server';
 import { readEnvTrimmed } from '../runtimeEnv.server';
 import { SAFE_BINDING_ID_RE } from '../tasks/store.server';

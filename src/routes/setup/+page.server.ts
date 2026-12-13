@@ -4,7 +4,7 @@ import {
 	extractSetupToken,
 	grantSetupCookie,
 	setupPageFlags
-} from '$lib/server/setupMode.server';
+} from '#lib/server/setupMode.server.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const flags = await setupPageFlags(event);

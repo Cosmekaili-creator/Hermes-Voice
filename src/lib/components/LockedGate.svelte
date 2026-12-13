@@ -3,8 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { getLocale, t, type Locale } from '$lib/i18n';
-	import { clearAllStoredTimelines } from '$lib/voice/timeline.svelte';
+	import { getLocale, t, type Locale } from '#lib/i18n/index.ts';
+	import { clearAllStoredTimelines } from '#lib/voice/timeline.svelte.ts';
 	import LocaleSwitch from './LocaleSwitch.svelte';
 
 	type SetupMode = 'bootstrap' | 'ops_locked' | 'complete';
@@ -30,7 +30,7 @@
 		     surfacing it here (chunk A10) leaks nothing new — closes the "fresh admin has
 		     no idea /setup exists" gap. -->
 		{#if setupMode === 'bootstrap'}
-			<a class="setup-link" href={resolve('/setup')}>{t('gate.setupLink', locale)}</a>
+			<a class="setup-link" href={resolve('setup')}>{t('gate.setupLink', locale)}</a>
 		{:else if setupMode === 'ops_locked'}
 			<p class="hint">{t('wizard.opsLocked', locale)}</p>
 		{/if}

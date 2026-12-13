@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
-import { redactForLog } from '$lib/server/logRedact';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
+import { redactForLog } from '#lib/server/logRedact.ts';
 import type { VoiceInfo } from '../types';
 import { TTS_VOICES_URL } from './constants';
 

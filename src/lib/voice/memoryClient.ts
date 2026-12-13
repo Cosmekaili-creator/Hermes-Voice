@@ -10,7 +10,7 @@
  *  2. TRANSCRIPT OUT: build capped flush bodies and deliver them, even while the page unloads
  *     (buildFlushBody, postMemoryFlush).
  */
-import type { RealtimeClient } from '$lib/providers/types';
+import type { RealtimeClient } from '#lib/providers/types.ts';
 import type { TranscriptTurn } from './transcriptLog';
 
 export const MEMORY_READ_URL = '/api/memory';

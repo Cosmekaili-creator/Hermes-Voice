@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import '../app.css';
-	import favicon from '$lib/assets/favicon.svg';
-	import { getLocale, setAssistantName, syncLocale, t } from '$lib/i18n';
+	import favicon from '#lib/assets/favicon.svg';
+	import { getLocale, setAssistantName, syncLocale, t } from '#lib/i18n/index.ts';
 
 	let { data, children } = $props();
 

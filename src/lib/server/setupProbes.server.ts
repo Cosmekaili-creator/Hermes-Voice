@@ -1,21 +1,21 @@
 import { env } from '$env/dynamic/private';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import { probeMint as probeOpenAIMint } from '$lib/providers/openai/mint.server';
-import { probeMint as probeXaiMint } from '$lib/providers/xai/mint.server';
+import { probeMint as probeOpenAIMint } from '#lib/providers/openai/mint.server.ts';
+import { probeMint as probeXaiMint } from '#lib/providers/xai/mint.server.ts';
 import {
 	defaultHermesBase,
 	isMultiUserMode,
 	readBindings,
 	readEnvTrimmed
-} from '$lib/server/bindings.server';
+} from '#lib/server/bindings.server.ts';
 import {
 	isAllowedHermesHost,
 	isAllowedHermesTarget,
 	parseHermesTargetEntry
-} from '$lib/server/hermesAllowlist';
+} from '#lib/server/hermesAllowlist.ts';
 
-export { isAllowedHermesHost } from '$lib/server/hermesAllowlist';
+export { isAllowedHermesHost } from '#lib/server/hermesAllowlist.ts';
 
 const PROBE_TIMEOUT_MS = 5_000;
 

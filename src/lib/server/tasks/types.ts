@@ -7,7 +7,7 @@
  * leaked, would let one binding's tasks be replayed against another binding's credentials.
  */
 
-import type { ResultCard } from '$lib/cards';
+import type { ResultCard } from '#lib/cards.ts';
 
 export type TaskStatus = 'queued' | 'running' | 'done' | 'failed' | 'reporting' | 'reported';
 export type TaskOutcome = 'done' | 'failed' | null;

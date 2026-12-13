@@ -6,8 +6,8 @@
  * endpoint accepts real client-supplied text for the first time in this app's
  * Hermes-bridge surface, so every turn is sanitized with equal or greater rigor.
  */
-import type { Locale } from '$lib/i18n';
-import type { TranscriptRole, TranscriptTurn } from '$lib/voice/transcriptLog';
+import type { Locale } from '#lib/i18n/index.ts';
+import type { TranscriptRole, TranscriptTurn } from '#lib/voice/transcriptLog.ts';
 import { createHash } from 'node:crypto';
 import { MAX_HERMES_REQUEST_CHARS } from './hermes';
 import { readEnvTrimmed } from './runtimeEnv.server';

@@ -11,15 +11,20 @@
  *   them to give them to the realtime model.
  */
 import { json, type RequestEvent } from '@sveltejs/kit';
-import { requireVoiceKey } from '$lib/server/auth';
-import type { Binding } from '$lib/server/bindings.server';
+import { requireVoiceKey } from '#lib/server/auth.ts';
+import type { Binding } from '#lib/server/bindings.server.ts';
 import {
 	rememberReview,
 	sanitizeTranscriptTurns,
 	seenRecently,
 	transcriptFingerprint
-} from '$lib/server/memoryReview.server';
-import { enforceRateLimit, isRateLimited, RATE, takeRateLimit } from '$lib/server/rateLimit.server';
+} from '#lib/server/memoryReview.server.ts';
+import {
+	enforceRateLimit,
+	isRateLimited,
+	RATE,
+	takeRateLimit
+} from '#lib/server/rateLimit.server.ts';
 import { enqueueCondense } from './condense.server';
 import { clampLocalDate, pruneExpired } from './spec.js';
 import { localMemoryEnabled, readMemory } from './store.server';

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { normalizePersona, pickHttpPersonaFields } from '$lib/persona/types';
-import { isStrongVoiceKey, requireOwner, requireVoiceKey } from '$lib/server/auth';
+import { normalizePersona, pickHttpPersonaFields } from '#lib/persona/types.ts';
+import { isStrongVoiceKey, requireOwner, requireVoiceKey } from '#lib/server/auth.ts';
 import {
 	defaultHermesBase,
 	defaultSessionKey,
@@ -11,10 +11,10 @@ import {
 	voiceKeyTaken,
 	writeBindingsAtomic,
 	type Binding
-} from '$lib/server/bindings.server';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { validateHermesApiBase } from '$lib/server/setupProbes.server';
+} from '#lib/server/bindings.server.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { validateHermesApiBase } from '#lib/server/setupProbes.server.ts';
 
 function strField(body: unknown, key: string): string | null {
 	if (!body || typeof body !== 'object') return null;

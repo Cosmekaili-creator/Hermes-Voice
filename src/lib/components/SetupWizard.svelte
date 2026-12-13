@@ -2,7 +2,7 @@
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { getLocale, t, type Locale, type MessageKey } from '$lib/i18n';
+	import { getLocale, t, type Locale, type MessageKey } from '#lib/i18n/index.ts';
 	import LocaleSwitch from './LocaleSwitch.svelte';
 
 	type Props = {

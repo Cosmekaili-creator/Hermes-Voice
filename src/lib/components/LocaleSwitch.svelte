@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
-	import { getLocale, setLocale, t, LOCALES, type Locale } from '$lib/i18n';
+	import { getLocale, setLocale, t, LOCALES, type Locale } from '#lib/i18n/index.ts';
 
 	const labels: Record<Locale, string> = {
 		en: 'EN',

@@ -4,7 +4,7 @@
  * the "don't interrupt the user" logic and the report FIFO, both fully testable in
  * isolation. See taskReports.test.ts.
  */
-import type { PublicTask, TaskBusEvent } from '$lib/server/tasks/types';
+import type { PublicTask, TaskBusEvent } from '#lib/server/tasks/types.ts';
 
 /** How long to let a burst of terminal task-bus events settle before auto-speaking a batch. */
 export const REPORT_SETTLE_MS = 700;

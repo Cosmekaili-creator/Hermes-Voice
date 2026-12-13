@@ -1,9 +1,9 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
-import { scheduleSelfRestart } from '$lib/server/selfRestart.server';
-import { requireSetupOrOwner } from '$lib/server/setupMode.server';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
+import { scheduleSelfRestart } from '#lib/server/selfRestart.server.ts';
+import { requireSetupOrOwner } from '#lib/server/setupMode.server.ts';
 
 /**
  * Owner-triggered self-restart (chunk D3). Same auth gate as the save routes, no new

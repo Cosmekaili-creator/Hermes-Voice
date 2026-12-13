@@ -1,16 +1,16 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { getActiveProvider } from '$lib/providers/active.server';
-import { isStrongVoiceKey, requireOwner, requireVoiceKey } from '$lib/server/auth';
+import { getActiveProvider } from '#lib/providers/active.server.ts';
+import { isStrongVoiceKey, requireOwner, requireVoiceKey } from '#lib/server/auth.ts';
 import {
 	ensureBindingsImported,
 	hermesOff,
 	isMultiUserMode,
 	readEnvTrimmed,
 	redactBinding
-} from '$lib/server/bindings.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { probeHermes, probeOpenAI, probeXai } from '$lib/server/setupProbes.server';
-import { isSetupComplete } from '$lib/server/setupMode.server';
+} from '#lib/server/bindings.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { probeHermes, probeOpenAI, probeXai } from '#lib/server/setupProbes.server.ts';
+import { isSetupComplete } from '#lib/server/setupMode.server.ts';
 
 function probeField(result: { ok: true } | { ok: false; code: string }) {
 	return result.ok ? { ok: true as const } : { ok: false as const, code: result.code };

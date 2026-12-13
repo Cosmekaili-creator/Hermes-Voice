@@ -1,11 +1,11 @@
 import { error, json, type RequestHandler } from '@sveltejs/kit';
-import { resolveSessionConfig } from '$lib/providers/active.server';
-import { requireVoiceKey } from '$lib/server/auth';
-import { bindingXaiKey, personaFromBinding } from '$lib/server/bindings.server';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { mintRealtimeClientSecret as mintOpenAI } from '$lib/server/openai';
-import { mintRealtimeClientSecret as mintXai } from '$lib/server/xai';
+import { resolveSessionConfig } from '#lib/providers/active.server.ts';
+import { requireVoiceKey } from '#lib/server/auth.ts';
+import { bindingXaiKey, personaFromBinding } from '#lib/server/bindings.server.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { mintRealtimeClientSecret as mintOpenAI } from '#lib/server/openai.ts';
+import { mintRealtimeClientSecret as mintXai } from '#lib/server/xai.ts';
 
 export const POST: RequestHandler = async (event) => {
 	assertSameOrigin(event);

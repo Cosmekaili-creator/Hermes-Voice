@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { getLocale, t } from '$lib/i18n';
+	import { getLocale, t } from '#lib/i18n/index.ts';
 	import type { SettingsForm } from './settingsForm.svelte';
 	import VoicePicker from './VoicePicker.svelte';
 
@@ -121,7 +121,7 @@
 		     /owner/users → VoicePicker there, which writes the per-binding voiceId. -->
 		<p class="voice-picker__hint">
 			{t('settings.voice.multiUserNotice', getLocale())}
-			<a class="link" href={resolve('/owner/users')}>{t('users.title', getLocale())}</a>.
+			<a class="link" href={resolve('owner/users')}>{t('users.title', getLocale())}</a>.
 		</p>
 	{:else}
 		<VoicePicker

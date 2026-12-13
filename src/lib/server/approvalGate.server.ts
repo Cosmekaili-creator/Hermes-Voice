@@ -1,9 +1,9 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { looksLikeSideEffect } from '$lib/voice/approvals';
-import { safeEqualStr } from '$lib/server/cryptoEqual.server';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
-import { sessionSecret } from '$lib/server/sessionSecret.server';
-import { hermesOff, type Binding } from '$lib/server/bindings.server';
+import { looksLikeSideEffect } from '#lib/voice/approvals.ts';
+import { safeEqualStr } from '#lib/server/cryptoEqual.server.ts';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
+import { sessionSecret } from '#lib/server/sessionSecret.server.ts';
+import { hermesOff, type Binding } from '#lib/server/bindings.server.ts';
 
 /**
  * Server-side backstop for action approvals. The Lounge already asks the human before it

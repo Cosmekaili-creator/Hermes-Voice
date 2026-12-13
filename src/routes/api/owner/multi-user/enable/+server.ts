@@ -1,14 +1,14 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { requireOwner, requireVoiceKey } from '$lib/server/auth';
+import { requireOwner, requireVoiceKey } from '#lib/server/auth.ts';
 import {
 	ensureBindingsImported,
 	isMultiUserMode,
 	redactBinding
-} from '$lib/server/bindings.server';
-import { applyEnvUpdatesInProcess, writeEnvFileAtomic } from '$lib/server/envFile.server';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { isSetupComplete } from '$lib/server/setupMode.server';
+} from '#lib/server/bindings.server.ts';
+import { applyEnvUpdatesInProcess, writeEnvFileAtomic } from '#lib/server/envFile.server.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { isSetupComplete } from '#lib/server/setupMode.server.ts';
 
 export const POST: RequestHandler = async (event) => {
 	assertSameOrigin(event);

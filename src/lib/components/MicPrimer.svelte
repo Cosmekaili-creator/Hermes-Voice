@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getLocale, t } from '$lib/i18n';
+	import { getLocale, t } from '#lib/i18n/index.ts';
 
 	let { onDismiss, assistantName }: { onDismiss: () => void; assistantName: string } = $props();
 </script>

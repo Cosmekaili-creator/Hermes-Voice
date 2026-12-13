@@ -1,4 +1,4 @@
-import { HERMES_TIMEOUT_MS } from '$lib/server/hermes';
+import { HERMES_TIMEOUT_MS } from '#lib/server/hermes.ts';
 
 /** Default bounded-wait for POST /api/tasks/dispatch before falling back to 'queued' mode. */
 export const DISPATCH_WAIT_MS_DEFAULT = 4000;

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { getLocale, t } from '$lib/i18n';
+	import { getLocale, t } from '#lib/i18n/index.ts';
 	import type { SettingsForm } from './settingsForm.svelte';
 
 	let { form }: { form: SettingsForm } = $props();

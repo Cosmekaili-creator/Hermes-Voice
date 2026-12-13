@@ -1,4 +1,4 @@
-import { CARDS_PROMPT_HINT } from '$lib/cards';
+import { CARDS_PROMPT_HINT } from '#lib/cards.ts';
 
 /**
  * Fixed system prompt for detached background task runs (runner.server.ts). Modeled on

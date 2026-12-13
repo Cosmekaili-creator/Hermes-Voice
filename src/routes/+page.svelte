@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { afterNavigate, replaceState } from '$app/navigation';
-	import LazicLounge from '$lib/components/LazicLounge.svelte';
-	import LockedGate from '$lib/components/LockedGate.svelte';
+	import { afterNavigate, goto } from '$app/navigation';
+	import LazicLounge from '#lib/components/LazicLounge.svelte';
+	import LockedGate from '#lib/components/LockedGate.svelte';
 
 	let { data } = $props();
 
@@ -12,13 +12,15 @@
 	// aborts the rest of the mount (e.g. the Lounge's onMount never runs). Even the initial
 	// afterNavigate fires a moment before SvelteKit marks the router started, so defer one
 	// microtask past it.
-	afterNavigate(() => {
+	afterNavigate(({ shallow, type }) => {
+		if (shallow && type === 'goto') return;
+
 		queueMicrotask(() => {
 			if (!data.unlocked) return;
 			if (!page.url.searchParams.has('k')) return;
 			const clean = new URL(page.url);
 			clean.searchParams.delete('k');
-			replaceState(clean.pathname + clean.search + clean.hash, {});
+			goto(clean.pathname + clean.search + clean.hash, { shallow: true, replace: true });
 		});
 	});
 </script>

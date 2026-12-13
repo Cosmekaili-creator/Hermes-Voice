@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { RealtimeClient, SystemContextResult } from '$lib/providers/types';
+import type { RealtimeClient, SystemContextResult } from '#lib/providers/types.ts';
 import {
 	buildFlushBody,
 	createMemoryInjector,

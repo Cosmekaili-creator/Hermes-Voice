@@ -1,5 +1,5 @@
 import { browser } from '$app/environment';
-import { DEFAULT_ASSISTANT_NAME } from '$lib/persona/types';
+import { DEFAULT_ASSISTANT_NAME } from '#lib/persona/types.ts';
 import { catalog } from './catalog';
 import { LOCALE_STORAGE_KEY, localeCookieValue, localeFromAcceptLanguage } from './resolve';
 import { isLocale, type Locale, type MessageKey } from './types';

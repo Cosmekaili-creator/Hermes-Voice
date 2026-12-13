@@ -7,9 +7,9 @@ import {
 	syntheticEnvBinding,
 	readEnvTrimmed,
 	type Binding
-} from '$lib/server/bindings.server';
-import { isAuthLockedOut, recordAuthFailure } from '$lib/server/rateLimit.server';
-import { sessionSecret } from '$lib/server/sessionSecret.server';
+} from '#lib/server/bindings.server.ts';
+import { isAuthLockedOut, recordAuthFailure } from '#lib/server/rateLimit.server.ts';
+import { sessionSecret } from '#lib/server/sessionSecret.server.ts';
 
 /** `__Host-` on HTTPS (Secure + Path=/ + no Domain). Plain name on local HTTP. */
 export const VOICE_COOKIE_HOST = '__Host-hv';

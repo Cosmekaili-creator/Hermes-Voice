@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PERSONA, type VoicePersona } from '$lib/persona/types';
+import { DEFAULT_PERSONA, type VoicePersona } from '#lib/persona/types.ts';
 import {
 	buildHermesVoiceInstructions,
 	buildMemoryContextText,

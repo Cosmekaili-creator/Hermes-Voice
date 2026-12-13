@@ -2,7 +2,7 @@
  * Voice-layer facade — factory over provider realtime clients.
  * Keeps `TurnDetection` as a stable alias for `WireTurnDetection`.
  */
-import { createRealtimeClient as createOpenAIRealtimeClient } from '$lib/providers/openai/client';
+import { createRealtimeClient as createOpenAIRealtimeClient } from '#lib/providers/openai/client.ts';
 import type {
 	ProviderId,
 	RealtimeClient,
@@ -10,14 +10,14 @@ import type {
 	RealtimeClientOptions,
 	RealtimeServerEvent,
 	WireTurnDetection
-} from '$lib/providers/types';
+} from '#lib/providers/types.ts';
 import {
 	HANDS_FREE_TURN_DETECTION,
 	handsFreeTurnDetectionFor,
 	OPENAI_HANDS_FREE_TURN_DETECTION,
 	XAI_HANDS_FREE_TURN_DETECTION
-} from '$lib/providers/types';
-import { createRealtimeClient as createXaiRealtimeClient } from '$lib/providers/xai/client';
+} from '#lib/providers/types.ts';
+import { createRealtimeClient as createXaiRealtimeClient } from '#lib/providers/xai/client.ts';
 
 export type {
 	RealtimeClient,

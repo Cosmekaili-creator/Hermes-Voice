@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { t, type MessageKey } from '$lib/i18n';
-	import type { ResultCard } from '$lib/cards';
+	import { t, type MessageKey } from '#lib/i18n/index.ts';
+	import type { ResultCard } from '#lib/cards.ts';
 
 	let {
 		cards,

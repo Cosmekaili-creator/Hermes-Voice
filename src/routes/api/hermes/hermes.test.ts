@@ -5,8 +5,8 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const streamHermesChat = vi.hoisted(() => vi.fn(async () => ({ text: 'ok' })));
-vi.mock('$lib/server/hermes', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/server/hermes')>()),
+vi.mock('#lib/server/hermes.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/hermes.ts')>()),
 	streamHermesChat
 }));
 

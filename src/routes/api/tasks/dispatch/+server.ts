@@ -1,21 +1,21 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
-import { checkApproval, hermesToolsBlock } from '$lib/server/approvalGate.server';
-import { requireVoiceKey } from '$lib/server/auth';
-import { MAX_HERMES_REQUEST_CHARS } from '$lib/server/hermes';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
-import { subscribe } from '$lib/server/tasks/bus.server';
+import { checkApproval, hermesToolsBlock } from '#lib/server/approvalGate.server.ts';
+import { requireVoiceKey } from '#lib/server/auth.ts';
+import { MAX_HERMES_REQUEST_CHARS } from '#lib/server/hermes.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
+import { subscribe } from '#lib/server/tasks/bus.server.ts';
 import {
 	DISPATCH_WAIT_MS_DEFAULT,
 	DISPATCH_WAIT_MS_MAX,
 	MAX_QUEUED_PER_BINDING,
 	MAX_TASK_TITLE_CHARS
-} from '$lib/server/tasks/constants';
-import { scheduleBinding } from '$lib/server/tasks/runner.server';
-import { claimTasks, mutateTasks, readTasks } from '$lib/server/tasks/store.server';
-import { toPublicTask, type TaskBusEvent, type TaskRecord } from '$lib/server/tasks/types';
+} from '#lib/server/tasks/constants.ts';
+import { scheduleBinding } from '#lib/server/tasks/runner.server.ts';
+import { claimTasks, mutateTasks, readTasks } from '#lib/server/tasks/store.server.ts';
+import { toPublicTask, type TaskBusEvent, type TaskRecord } from '#lib/server/tasks/types.ts';
 
 function isAsyncTasksEnabled(): boolean {
 	// Default ON — matches the confirmed product decision (VOICE_ASYNC_TASKS defaults to

@@ -3,8 +3,8 @@
  * around the orb. Pure reducers over the existing task stream (snapshot + bus events), so
  * the orbit can never disagree with what the server reports.
  */
-import type { ResultCard } from '$lib/cards';
-import type { PublicTask, TaskBusEvent } from '$lib/server/tasks/types';
+import type { ResultCard } from '#lib/cards.ts';
+import type { PublicTask, TaskBusEvent } from '#lib/server/tasks/types.ts';
 import { formatHermesToolActivity } from './captionTruncate';
 
 export type OrbitStatus = 'queued' | 'running' | 'done' | 'failed';

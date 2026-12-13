@@ -1,6 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { mergePersonaPatch, pickHttpPersonaFields } from '$lib/persona/types';
-import { clearSessionCookie, isStrongVoiceKey, requireOwner } from '$lib/server/auth';
+import { mergePersonaPatch, pickHttpPersonaFields } from '#lib/persona/types.ts';
+import { clearSessionCookie, isStrongVoiceKey, requireOwner } from '#lib/server/auth.ts';
 import {
 	ensureBindingsImported,
 	findOwner,
@@ -11,10 +11,10 @@ import {
 	voiceKeyTaken,
 	writeBindingsAtomic,
 	type Binding
-} from '$lib/server/bindings.server';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { sameHermesBase, validateHermesApiBase } from '$lib/server/setupProbes.server';
+} from '#lib/server/bindings.server.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { sameHermesBase, validateHermesApiBase } from '#lib/server/setupProbes.server.ts';
 
 function strField(body: unknown, key: string): string | null {
 	if (!body || typeof body !== 'object') return null;

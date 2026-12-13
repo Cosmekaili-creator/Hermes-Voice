@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { DEFAULT_PERSONA, normalizePersona, type VoicePersona } from '$lib/persona/types';
-import { safeEqualStr } from '$lib/server/cryptoEqual.server';
+import { DEFAULT_PERSONA, normalizePersona, type VoicePersona } from '#lib/persona/types.ts';
+import { safeEqualStr } from '#lib/server/cryptoEqual.server.ts';
 import {
 	applyEnvUpdatesInProcess,
 	writeEnvFileAtomic,
 	type EnvWriteResult
-} from '$lib/server/envFile.server';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
+} from '#lib/server/envFile.server.ts';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
 
 export type BindingRole = 'owner' | 'user';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSseParseState, pushSseChunk } from '$lib/sseParse';
+import { createSseParseState, pushSseChunk } from '#lib/sseParse.ts';
 import { backoffDelayMs, parseTaskStreamFrame } from './taskStream';
 
 describe('backoffDelayMs', () => {

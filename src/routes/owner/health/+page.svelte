@@ -3,8 +3,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { getLocale, t, type Locale } from '$lib/i18n';
-	import LocaleSwitch from '$lib/components/LocaleSwitch.svelte';
+	import { getLocale, t, type Locale } from '#lib/i18n/index.ts';
+	import LocaleSwitch from '#lib/components/LocaleSwitch.svelte';
 
 	let { data } = $props();
 
@@ -39,6 +39,7 @@
 		loading = true;
 		try {
 			const res = await fetch('/api/owner/health', { credentials: 'same-origin' });
+
 			const json = (await res.json().catch(() => null)) as null | {
 				multiUser?: boolean;
 				provider?: string;
@@ -105,8 +106,8 @@
 			<a class="link" href={resolve('/')}>{t('wizard.openLounge', locale)}</a>
 		{:else}
 			<div class="nav">
-				<a class="link" href={resolve('/owner/users')}>{t('health.linkUsers', locale)}</a>
-				<a class="link" href={resolve('/setup')}>{t('health.backSetup', locale)}</a>
+				<a class="link" href={resolve('owner/users')}>{t('health.linkUsers', locale)}</a>
+				<a class="link" href={resolve('setup')}>{t('health.backSetup', locale)}</a>
 			</div>
 
 			{#if weakKeyLabels.length > 0}

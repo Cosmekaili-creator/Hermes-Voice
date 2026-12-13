@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { getLocale, t } from '$lib/i18n';
+	import { getLocale, t } from '#lib/i18n/index.ts';
 	import HermesFields from './HermesFields.svelte';
 	import ProviderFields from './ProviderFields.svelte';
 	import { SettingsForm, type SettingsCurrent } from './settingsForm.svelte';
@@ -58,6 +58,7 @@
 				mode?: string;
 				unlocked?: boolean;
 			};
+
 			// mode !== 'complete' (bootstrap/ops_locked) or !unlocked → every /api/setup/* and
 			// /api/settings/* route would 403 anyway; show a read-only explanation instead of
 			// a confusing all-403 modal rather than let the fetches below fail silently.
@@ -181,11 +182,13 @@
 				credentials: 'same-origin',
 				body: JSON.stringify({ section, fields })
 			});
+
 			const data = (await res.json().catch(() => null)) as null | {
 				ok?: boolean;
 				code?: string;
 				restartRequired?: boolean;
 			};
+
 			if (!data?.ok) {
 				form.saveError = errorMessage(data?.code || 'generic');
 				return;
@@ -252,8 +255,8 @@
 
 		{#if isOwner}
 			<div class="nav">
-				<a class="link" href={resolve('/owner/users')}>{t('users.title', getLocale())}</a>
-				<a class="link" href={resolve('/owner/health')}>{t('health.title', getLocale())}</a>
+				<a class="link" href={resolve('owner/users')}>{t('users.title', getLocale())}</a>
+				<a class="link" href={resolve('owner/health')}>{t('health.title', getLocale())}</a>
 			</div>
 		{/if}
 

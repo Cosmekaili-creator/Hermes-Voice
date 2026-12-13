@@ -1,6 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { normalizeVoiceId } from '$lib/persona/types';
-import { requireOwner } from '$lib/server/auth';
+import { normalizeVoiceId } from '#lib/persona/types.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import {
 	defaultHermesBase,
 	ensureBindingsImported,
@@ -9,18 +9,18 @@ import {
 	normalizeSessionKey,
 	writeBindingsAtomic,
 	type Binding
-} from '$lib/server/bindings.server';
+} from '#lib/server/bindings.server.ts';
 import {
 	applyEnvUpdatesInProcess,
 	writeEnvFileAtomic,
 	type EnvUpdates
-} from '$lib/server/envFile.server';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { requireSetupOrOwner } from '$lib/server/setupMode.server';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
-import { sameHermesBase, validateHermesApiBase } from '$lib/server/setupProbes.server';
-import { pickPresentFields } from '$lib/server/settingsFields.server';
+} from '#lib/server/envFile.server.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { requireSetupOrOwner } from '#lib/server/setupMode.server.ts';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
+import { sameHermesBase, validateHermesApiBase } from '#lib/server/setupProbes.server.ts';
+import { pickPresentFields } from '#lib/server/settingsFields.server.ts';
 
 // Cross-referenced with MANAGED_ENV_KEYS' definition-site comment in envFile.server.ts —
 // the two lists must stay in sync.

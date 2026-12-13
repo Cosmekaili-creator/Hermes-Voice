@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { fade } from 'svelte/transition';
-	import { getLocale, t } from '$lib/i18n';
-	import type { VoiceDemoState } from '$lib/voice/voiceDemo';
+	import { getLocale, t } from '#lib/i18n/index.ts';
+	import type { VoiceDemoState } from '#lib/voice/voiceDemo.ts';
 
 	type Glance = { nextEvent: { title: string; when?: string } | null; unread: number | null };
 

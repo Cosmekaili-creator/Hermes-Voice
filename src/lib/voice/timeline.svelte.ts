@@ -6,7 +6,7 @@
  * Persistence is per browser (localStorage), capped, and clearable from the sheet. It is
  * the user's own device and conversation; nothing here is sent anywhere.
  */
-import { sanitizeCards, type ResultCard } from '$lib/cards';
+import { sanitizeCards, type ResultCard } from '#lib/cards.ts';
 
 export type TimelineTaskStatus = 'queued' | 'running' | 'done' | 'failed';
 export type ApprovalStatus = 'pending' | 'approved' | 'declined';

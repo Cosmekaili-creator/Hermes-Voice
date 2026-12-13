@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { requireVoiceKey } from '$lib/server/auth';
+import { requireVoiceKey } from '#lib/server/auth.ts';
 import {
 	buildGlancePrompt,
 	GLANCE_CACHE_MS,
@@ -8,11 +8,11 @@ import {
 	GLANCE_TIMEOUT_MS,
 	parseGlance,
 	type Glance
-} from '$lib/server/glance.server';
-import { callHermesChat } from '$lib/server/hermes';
-import { hermesOff } from '$lib/server/bindings.server';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
+} from '#lib/server/glance.server.ts';
+import { callHermesChat } from '#lib/server/hermes.ts';
+import { hermesOff } from '#lib/server/bindings.server.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
 
 /** Per-binding cache — ambient screens refresh every few minutes; Hermes runs are costly. */
 const cache = new Map<string, { at: number; glance: Glance }>();

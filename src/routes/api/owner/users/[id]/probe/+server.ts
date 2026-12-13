@@ -1,9 +1,13 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { requireOwner } from '$lib/server/auth';
-import { ensureBindingsImported, hermesOff, isMultiUserMode } from '$lib/server/bindings.server';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { probeHermes, sameHermesBase, validateHermesApiBase } from '$lib/server/setupProbes.server';
+import { requireOwner } from '#lib/server/auth.ts';
+import { ensureBindingsImported, hermesOff, isMultiUserMode } from '#lib/server/bindings.server.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import {
+	probeHermes,
+	sameHermesBase,
+	validateHermesApiBase
+} from '#lib/server/setupProbes.server.ts';
 
 export const POST: RequestHandler = async (event) => {
 	assertSameOrigin(event);

@@ -1,4 +1,4 @@
-import { resolveVoiceTools } from '$lib/voice/tools';
+import { resolveVoiceTools } from '#lib/voice/tools.ts';
 import { userTextItem } from '../items';
 import type {
 	InputTranscription,

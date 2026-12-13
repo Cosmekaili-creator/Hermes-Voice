@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { fly, fade } from 'svelte/transition';
-	import { t, type MessageKey } from '$lib/i18n';
+	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import ResultCards from './ResultCards.svelte';
 	import {
 		exportTimelineText,
 		filterEntries,
 		type TimelineEntry,
 		type TimelineTaskStatus
-	} from '$lib/voice/timeline.svelte';
+	} from '#lib/voice/timeline.svelte.ts';
 
 	let {
 		open,

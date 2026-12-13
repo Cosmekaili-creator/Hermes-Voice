@@ -1,9 +1,9 @@
 import { error, isHttpError, json, type RequestHandler } from '@sveltejs/kit';
-import { checkApproval, hermesToolsBlock } from '$lib/server/approvalGate.server';
-import { requireVoiceKey } from '$lib/server/auth';
-import { MAX_HERMES_REQUEST_CHARS, streamHermesChat } from '$lib/server/hermes';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
+import { checkApproval, hermesToolsBlock } from '#lib/server/approvalGate.server.ts';
+import { requireVoiceKey } from '#lib/server/auth.ts';
+import { MAX_HERMES_REQUEST_CHARS, streamHermesChat } from '#lib/server/hermes.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
 
 /**
  * Hermes bridge — SSE to the Lounge:

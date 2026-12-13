@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { getLocale, t } from '$lib/i18n';
-	import { listVoices as listOpenaiVoices } from '$lib/providers/openai/voices';
-	import { listVoices as listXaiVoicesFallback } from '$lib/providers/xai/voices';
+	import { getLocale, t } from '#lib/i18n/index.ts';
+	import { listVoices as listOpenaiVoices } from '#lib/providers/openai/voices.ts';
+	import { listVoices as listXaiVoicesFallback } from '#lib/providers/xai/voices.ts';
 
 	type XaiVoiceRow = { id: string; name: string; language?: string };
 

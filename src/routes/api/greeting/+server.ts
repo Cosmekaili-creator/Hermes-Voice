@@ -1,15 +1,15 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { requireVoiceKey } from '$lib/server/auth';
-import { hermesOff, personaFromBinding } from '$lib/server/bindings.server';
+import { requireVoiceKey } from '#lib/server/auth.ts';
+import { hermesOff, personaFromBinding } from '#lib/server/bindings.server.ts';
 import {
 	buildGreetingPrompt,
 	GREETING_SYSTEM_PROMPT,
 	GREETING_TIMEOUT_MS,
 	sanitizeGreetingText
-} from '$lib/server/greeting.server';
-import { callHermesChat } from '$lib/server/hermes';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
+} from '#lib/server/greeting.server.ts';
+import { callHermesChat } from '#lib/server/hermes.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
 
 /**
  * Auto-greet opening line. Takes ZERO prompt text from the client — only `session_id` —

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PublicTask } from '$lib/server/tasks/types';
+import type { PublicTask } from '#lib/server/tasks/types.ts';
 import { applyOrbitEvent, orbitFromSnapshot } from './orbit';
 
 function task(

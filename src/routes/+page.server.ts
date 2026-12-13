@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { PageServerLoad } from './$types';
-import { getActiveProvider, getAsyncTasksEnabled } from '$lib/providers/active.server';
-import { approvalsMandatoryFor } from '$lib/server/approvalGate.server';
-import { grantSessionCookie, resolveBinding } from '$lib/server/auth';
-import { localMemoryEnabled } from '$lib/server/memory/store.server';
-import { getSetupMode } from '$lib/server/setupMode.server';
+import { getActiveProvider, getAsyncTasksEnabled } from '#lib/providers/active.server.ts';
+import { approvalsMandatoryFor } from '#lib/server/approvalGate.server.ts';
+import { grantSessionCookie, resolveBinding } from '#lib/server/auth.ts';
+import { localMemoryEnabled } from '#lib/server/memory/store.server.ts';
+import { getSetupMode } from '#lib/server/setupMode.server.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const binding = await resolveBinding(event);

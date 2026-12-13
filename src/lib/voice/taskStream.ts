@@ -3,8 +3,8 @@
  * runHermesBridge() already uses for /api/hermes (see voiceSession.svelte.ts) — normal
  * cookie auth applies, not a bare <EventSource> tag.
  */
-import { createSseParseState, pushSseChunk, type SseFrame } from '$lib/sseParse';
-import type { PublicTask, TaskBusEvent } from '$lib/server/tasks/types';
+import { createSseParseState, pushSseChunk, type SseFrame } from '#lib/sseParse.ts';
+import type { PublicTask, TaskBusEvent } from '#lib/server/tasks/types.ts';
 
 const TASK_BUS_EVENT_TYPES = new Set<string>([
 	'task.queued',

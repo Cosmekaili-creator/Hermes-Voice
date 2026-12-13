@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PERSONA, type VoicePersona } from '$lib/persona/types';
-import type { PublicTask } from '$lib/server/tasks/types';
+import { DEFAULT_PERSONA, type VoicePersona } from '#lib/persona/types.ts';
+import type { PublicTask } from '#lib/server/tasks/types.ts';
 import {
 	buildGreetingResponseInstructions,
 	buildHermesVoiceInstructions,

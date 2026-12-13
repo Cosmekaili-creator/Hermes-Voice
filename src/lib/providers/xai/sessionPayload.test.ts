@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildXaiSessionUpdate, createRealtimeClient } from './client';
-import { resolveVoiceTools } from '$lib/voice/tools';
+import { resolveVoiceTools } from '#lib/voice/tools.ts';
 import {
 	XAI_HANDS_FREE_TURN_DETECTION,
 	type RealtimeClientOptions,

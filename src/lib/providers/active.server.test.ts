@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_PERSONA, type VoicePersona } from '$lib/persona/types';
+import { DEFAULT_PERSONA, type VoicePersona } from '#lib/persona/types.ts';
 import { resolveSessionConfig } from './active.server';
 
 const ENV_KEYS = ['VOICE_PROVIDER', 'XAI_VOICE', 'OPENAI_VOICE', 'OPENAI_REALTIME_MODEL'] as const;

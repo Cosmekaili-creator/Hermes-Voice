@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { t } from '$lib/i18n';
-	import type { TalkMode } from '$lib/voice/voiceDemo';
+	import { t } from '#lib/i18n/index.ts';
+	import type { TalkMode } from '#lib/voice/voiceDemo.ts';
 
 	let {
 		mode,

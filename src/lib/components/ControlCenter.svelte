@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { fade, fly } from 'svelte/transition';
-	import { t } from '$lib/i18n';
-	import type { ProviderId } from '$lib/providers/types';
-	import type { TalkMode } from '$lib/voice/voiceDemo';
+	import { t } from '#lib/i18n/index.ts';
+	import type { ProviderId } from '#lib/providers/types.ts';
+	import type { TalkMode } from '#lib/voice/voiceDemo.ts';
 	import LocaleSwitch from './LocaleSwitch.svelte';
 	import TalkModeSwitch from './TalkModeSwitch.svelte';
 

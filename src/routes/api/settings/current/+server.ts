@@ -1,14 +1,14 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { getActiveProvider } from '$lib/providers/active.server';
-import { requireOwner, requireVoiceKey } from '$lib/server/auth';
+import { getActiveProvider } from '#lib/providers/active.server.ts';
+import { requireOwner, requireVoiceKey } from '#lib/server/auth.ts';
 import {
 	ensureBindingsImported,
 	findOwner,
 	hintLast4,
 	isMultiUserMode
-} from '$lib/server/bindings.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
+} from '#lib/server/bindings.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
 
 type SecretField = { fieldSet: boolean; fieldHint: string };
 

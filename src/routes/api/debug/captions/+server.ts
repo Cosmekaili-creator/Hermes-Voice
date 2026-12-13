@@ -1,10 +1,10 @@
 import { error, json, type RequestHandler } from '@sveltejs/kit';
 import { appendFile, chmod, mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { requireOwner } from '$lib/server/auth';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
+import { requireOwner } from '#lib/server/auth.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
 
 /** Default outside systemd PrivateTmp so operators can read it easily. */
 function debugDir(): string {

@@ -4,9 +4,9 @@
  * binding can never starve another) and its detached-IIFE dispatch pattern.
  */
 import { isHttpError } from '@sveltejs/kit';
-import { extractCards, type ResultCard } from '$lib/cards';
-import { getBindingById } from '$lib/server/bindings.server';
-import { streamHermesChat } from '$lib/server/hermes';
+import { extractCards, type ResultCard } from '#lib/cards.ts';
+import { getBindingById } from '#lib/server/bindings.server.ts';
+import { streamHermesChat } from '#lib/server/hermes.ts';
 import { publish } from './bus.server';
 import { MAX_RUNNING_PER_BINDING, MAX_TASK_RESULT_CHARS } from './constants';
 import { TASK_SYSTEM_PROMPT } from './prompts.server';

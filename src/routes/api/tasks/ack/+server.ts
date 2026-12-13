@@ -1,10 +1,10 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { requireVoiceKey } from '$lib/server/auth';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { MAX_REPORT_ATTEMPTS } from '$lib/server/tasks/constants';
-import { claimTasks, mutateTasks } from '$lib/server/tasks/store.server';
-import { toPublicTask, type TaskBusEvent, type TaskRecord } from '$lib/server/tasks/types';
+import { requireVoiceKey } from '#lib/server/auth.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { MAX_REPORT_ATTEMPTS } from '#lib/server/tasks/constants.ts';
+import { claimTasks, mutateTasks } from '#lib/server/tasks/store.server.ts';
+import { toPublicTask, type TaskBusEvent, type TaskRecord } from '#lib/server/tasks/types.ts';
 
 function parseIds(raw: unknown): string[] {
 	if (!Array.isArray(raw)) return [];

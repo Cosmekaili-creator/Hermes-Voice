@@ -1,4 +1,4 @@
-import { resolveVoiceTools } from '$lib/voice/tools';
+import { resolveVoiceTools } from '#lib/voice/tools.ts';
 import { systemTextItem, userTextItem } from '../items';
 import { PCM_RATE } from '../pcm';
 import type {

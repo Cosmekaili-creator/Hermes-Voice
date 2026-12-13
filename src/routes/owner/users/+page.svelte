@@ -3,9 +3,9 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import VoicePicker from '$lib/components/settings/VoicePicker.svelte';
-	import { getLocale, t, type Locale } from '$lib/i18n';
-	import LocaleSwitch from '$lib/components/LocaleSwitch.svelte';
+	import VoicePicker from '#lib/components/settings/VoicePicker.svelte';
+	import { getLocale, t, type Locale } from '#lib/i18n/index.ts';
+	import LocaleSwitch from '#lib/components/LocaleSwitch.svelte';
 
 	let { data } = $props();
 
@@ -85,6 +85,7 @@
 		errorCode = '';
 		try {
 			const res = await fetch('/api/owner/users', { credentials: 'same-origin' });
+
 			const json = (await res.json().catch(() => null)) as null | {
 				ok?: boolean;
 				multiUser?: boolean;
@@ -113,6 +114,7 @@
 				credentials: 'same-origin'
 			});
 			const json = (await res.json().catch(() => null)) as null | { ok?: boolean; code?: string };
+
 			if (!json?.ok) {
 				errorCode = json?.code || 'generic';
 				return;
@@ -135,6 +137,7 @@
 				credentials: 'same-origin'
 			});
 			const json = (await res.json().catch(() => null)) as null | { ok?: boolean; code?: string };
+
 			if (!json?.ok) {
 				errorCode = json?.code || 'generic';
 				return;
@@ -315,6 +318,7 @@
 				credentials: 'same-origin'
 			});
 			const json = (await res.json().catch(() => null)) as null | { ok?: boolean; code?: string };
+
 			if (!json?.ok) {
 				errorCode = json?.code || 'generic';
 				return;
@@ -367,8 +371,8 @@
 			<p class="body">{t('users.intro', locale)}</p>
 
 			<div class="nav">
-				<a class="link" href={resolve('/owner/health')}>{t('users.linkHealth', locale)}</a>
-				<a class="link" href={resolve('/setup')}>{t('health.backSetup', locale)}</a>
+				<a class="link" href={resolve('owner/health')}>{t('users.linkHealth', locale)}</a>
+				<a class="link" href={resolve('setup')}>{t('health.backSetup', locale)}</a>
 			</div>
 
 			{#if errorCode}
@@ -422,8 +426,10 @@
 									class="btn ghost"
 									disabled={saving}
 									onclick={() => toggleEnabled(u)}
-									>{u.enabled ? t('users.disable', locale) : t('users.enableRow', locale)}</button
 								>
+									{u.enabled ? t('users.disable', locale) : t('users.enableRow', locale)}
+								</button>
+
 								{#if u.role !== 'owner'}
 									<button
 										type="button"
@@ -544,6 +550,7 @@
 										<button type="button" class="btn" disabled={saving} onclick={saveEdit}
 											>{t('users.save', locale)}</button
 										>
+
 										<button
 											type="button"
 											class="btn ghost"
@@ -573,6 +580,7 @@
 						<span>{t('users.voiceKey', locale)}</span>
 						<div class="inline">
 							<input bind:value={newVoiceKey} autocomplete="off" />
+
 							<button type="button" class="btn ghost" onclick={() => (newVoiceKey = generateKey())}
 								>{t('wizard.generateKey', locale)}</button
 							>

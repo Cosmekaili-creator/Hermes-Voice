@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { redactForLog } from '$lib/server/logRedact';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
+import { redactForLog } from '#lib/server/logRedact.ts';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
 import type { EphemeralClientSecret } from '../types';
 import { CLIENT_SECRETS_URL, DEFAULT_TTL_SECONDS } from './constants';
 

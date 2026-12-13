@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
-	import { afterNavigate, replaceState } from '$app/navigation';
-	import { getLocale, t, type Locale } from '$lib/i18n';
-	import LocaleSwitch from '$lib/components/LocaleSwitch.svelte';
-	import SetupWizard from '$lib/components/SetupWizard.svelte';
+	import { afterNavigate, goto } from '$app/navigation';
+	import { getLocale, t, type Locale } from '#lib/i18n/index.ts';
+	import LocaleSwitch from '#lib/components/LocaleSwitch.svelte';
+	import SetupWizard from '#lib/components/SetupWizard.svelte';
 
 	let { data } = $props();
 
@@ -19,7 +19,10 @@
 	// Strip ?token= from the address bar after unlock (cosmetic; cookie carries session).
 	// replaceState must not run before the router is initialized (see routes/+page.svelte).
 	let routerReady = $state(false);
-	afterNavigate(() => {
+
+	afterNavigate(({ shallow, type }) => {
+		if (shallow && type === 'goto') return;
+
 		queueMicrotask(() => (routerReady = true));
 	});
 	$effect(() => {
@@ -28,7 +31,7 @@
 		if (!page.url.searchParams.has('token')) return;
 		const clean = new URL(page.url);
 		clean.searchParams.delete('token');
-		replaceState(clean.pathname + clean.search + clean.hash, {});
+		goto(clean.pathname + clean.search + clean.hash, { shallow: true, replace: true });
 	});
 
 	async function unlock() {

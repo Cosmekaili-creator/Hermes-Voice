@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PublicTask, TaskBusEvent } from '$lib/server/tasks/types';
+import type { PublicTask, TaskBusEvent } from '#lib/server/tasks/types.ts';
 import {
 	applyInFlightEvent,
 	MAX_REPORT_ENVELOPE_CHARS,

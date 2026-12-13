@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { readTasks, writeTasksAtomic } from '$lib/server/tasks/store.server';
-import type { TaskRecord } from '$lib/server/tasks/types';
+import { readTasks, writeTasksAtomic } from '#lib/server/tasks/store.server.ts';
+import type { TaskRecord } from '#lib/server/tasks/types.ts';
 import { POST } from './+server';
 
 /**

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
 
 /**
  * Server-side secret mixed into Lounge session cookies, so a cookie is

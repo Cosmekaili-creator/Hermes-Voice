@@ -1,4 +1,4 @@
-import { isLocale, type Locale } from '$lib/i18n/types';
+import { isLocale, type Locale } from '#lib/i18n/types.ts';
 
 /**
  * Voice persona — per-binding presentation/behavior overrides layered on top of the

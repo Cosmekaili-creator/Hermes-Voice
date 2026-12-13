@@ -3,8 +3,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { condenseIdle } from '$lib/server/memory/condense.server';
-import { writeMemoryAtomic } from '$lib/server/memory/store.server';
+import { condenseIdle } from '#lib/server/memory/condense.server.ts';
+import { writeMemoryAtomic } from '#lib/server/memory/store.server.ts';
 import { POST as FLUSH } from '../memory-review/+server';
 import { GET } from './+server';
 

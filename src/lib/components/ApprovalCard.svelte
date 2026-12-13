@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { fly } from 'svelte/transition';
-	import { t } from '$lib/i18n';
-	import type { PendingApproval } from '$lib/voice/approvals';
+	import { t } from '#lib/i18n/index.ts';
+	import type { PendingApproval } from '#lib/voice/approvals.ts';
 
 	let {
 		approval,

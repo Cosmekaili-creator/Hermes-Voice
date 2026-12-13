@@ -1,14 +1,14 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { requireOwner } from '$lib/server/auth';
+import { requireOwner } from '#lib/server/auth.ts';
 import {
 	ensureBindingsImported,
 	findOwner,
 	isMultiUserMode,
 	syncOwnerToEnv
-} from '$lib/server/bindings.server';
-import { applyEnvUpdatesInProcess, writeEnvFileAtomic } from '$lib/server/envFile.server';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
+} from '#lib/server/bindings.server.ts';
+import { applyEnvUpdatesInProcess, writeEnvFileAtomic } from '#lib/server/envFile.server.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
 
 /** Sync owner → .env then clear MULTI_USER so single-user env auth works. */
 export const POST: RequestHandler = async (event) => {

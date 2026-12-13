@@ -1,8 +1,8 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { fetchXaiVoices } from '$lib/providers/xai/voices.server';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { requireSetupOrOwner } from '$lib/server/setupMode.server';
+import { fetchXaiVoices } from '#lib/providers/xai/voices.server.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { requireSetupOrOwner } from '#lib/server/setupMode.server.ts';
 
 /**
  * Lists xAI's TTS voice catalog for the settings/setup voice picker (chunk B).

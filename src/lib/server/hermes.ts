@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
-import { redactForLog } from '$lib/server/logRedact';
-import { createSseParseState, pushSseChunk } from '$lib/sseParse';
-import { resolveHermesFetchTarget } from '$lib/server/setupProbes.server';
+import { redactForLog } from '#lib/server/logRedact.ts';
+import { createSseParseState, pushSseChunk } from '#lib/sseParse.ts';
+import { resolveHermesFetchTarget } from '#lib/server/setupProbes.server.ts';
 
 export const HERMES_TIMEOUT_MS = 120_000;
 /** Cap authenticated Hermes prompt size (chars) — DoS / cost control. */

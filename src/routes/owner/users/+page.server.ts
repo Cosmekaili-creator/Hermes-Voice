@@ -1,7 +1,7 @@
 import type { PageServerLoad } from './$types';
-import { getActiveProvider } from '$lib/providers/active.server';
-import { isOwnerPrincipal, resolveBinding } from '$lib/server/auth';
-import { isMultiUserMode } from '$lib/server/bindings.server';
+import { getActiveProvider } from '#lib/providers/active.server.ts';
+import { isOwnerPrincipal, resolveBinding } from '#lib/server/auth.ts';
+import { isMultiUserMode } from '#lib/server/bindings.server.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const binding = await resolveBinding(event);

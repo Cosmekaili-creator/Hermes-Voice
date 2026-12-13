@@ -1,5 +1,5 @@
-import { normalizeVoiceId, type VoicePersona } from '$lib/persona/types';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
+import { normalizeVoiceId, type VoicePersona } from '#lib/persona/types.ts';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
 import { CAPABILITY_MATRIX } from './matrix';
 import type { ProviderId, SessionMintResponse } from './types';
 

@@ -7,10 +7,10 @@ import {
 	requireOwner,
 	requireVoiceKey,
 	resolveBinding
-} from '$lib/server/auth';
-import { isMultiUserMode } from '$lib/server/bindings.server';
-import { safeEqualStr } from '$lib/server/cryptoEqual.server';
-import { isAuthLockedOut, recordAuthFailure } from '$lib/server/rateLimit.server';
+} from '#lib/server/auth.ts';
+import { isMultiUserMode } from '#lib/server/bindings.server.ts';
+import { safeEqualStr } from '#lib/server/cryptoEqual.server.ts';
+import { isAuthLockedOut, recordAuthFailure } from '#lib/server/rateLimit.server.ts';
 
 /** Setup-only cookie — never grants Lounge session (`hv` / `__Host-hv`). */
 export const SETUP_COOKIE_HOST = '__Host-hv_setup';

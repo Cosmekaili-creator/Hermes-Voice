@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from './+server';
 
 // Never reach a real Hermes fetch — dispatches here use waitMs: 0 and just queue.
-vi.mock('$lib/server/tasks/runner.server', () => ({
+vi.mock('#lib/server/tasks/runner.server.ts', () => ({
 	scheduleBinding: () => {},
 	abortByTask: new Map()
 }));

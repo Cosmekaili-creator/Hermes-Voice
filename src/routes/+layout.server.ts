@@ -1,4 +1,4 @@
-import { DEFAULT_PERSONA } from '$lib/persona/types';
+import { DEFAULT_PERSONA } from '#lib/persona/types.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = ({ locals }) => ({

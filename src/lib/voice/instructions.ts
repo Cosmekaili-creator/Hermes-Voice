@@ -1,6 +1,6 @@
-import type { Locale } from '$lib/i18n';
-import { DEFAULT_ASSISTANT_NAME, DEFAULT_PERSONA, type VoicePersona } from '$lib/persona/types';
-import type { PublicTask, TaskFailureCode } from '$lib/server/tasks/types';
+import type { Locale } from '#lib/i18n/index.ts';
+import { DEFAULT_ASSISTANT_NAME, DEFAULT_PERSONA, type VoicePersona } from '#lib/persona/types.ts';
+import type { PublicTask, TaskFailureCode } from '#lib/server/tasks/types.ts';
 
 const UI_LOCALE_NAME: Record<Locale, string> = {
 	en: 'English',

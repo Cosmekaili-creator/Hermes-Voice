@@ -1,9 +1,9 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { requireVoiceKey } from '$lib/server/auth';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { mutateTasks } from '$lib/server/tasks/store.server';
-import type { TaskBusEvent, TaskRecord } from '$lib/server/tasks/types';
+import { requireVoiceKey } from '#lib/server/auth.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { mutateTasks } from '#lib/server/tasks/store.server.ts';
+import type { TaskBusEvent, TaskRecord } from '#lib/server/tasks/types.ts';
 
 type ClearResult = { count: number };
 

@@ -1,5 +1,5 @@
 import type { RequestHandler } from '@sveltejs/kit';
-import { handleMemoryRead } from '$lib/server/memory/route.server';
+import { handleMemoryRead } from '#lib/server/memory/route.server.ts';
 
 /**
  * GET /api/memory — the voice-only binding's own cross-session notes, for injection into its

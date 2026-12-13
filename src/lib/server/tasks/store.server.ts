@@ -20,7 +20,7 @@
 import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
+import { readEnvTrimmed } from '#lib/server/runtimeEnv.server.ts';
 import { publish } from './bus.server';
 import {
 	MAX_RUN_ATTEMPTS,
@@ -30,7 +30,7 @@ import {
 	TASK_RETENTION_REPORTED_MS,
 	TASK_RETENTION_UNREPORTED_MS
 } from './constants';
-import { sanitizeCards } from '$lib/cards';
+import { sanitizeCards } from '#lib/cards.ts';
 import {
 	toPublicTask,
 	type TaskBusEvent,

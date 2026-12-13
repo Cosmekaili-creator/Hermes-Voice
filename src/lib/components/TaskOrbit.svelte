@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
 	import { fly, scale } from 'svelte/transition';
-	import { t, type MessageKey } from '$lib/i18n';
+	import { t, type MessageKey } from '#lib/i18n/index.ts';
 	import ResultCards from './ResultCards.svelte';
-	import type { OrbitTask } from '$lib/voice/orbit';
+	import type { OrbitTask } from '#lib/voice/orbit.ts';
 
 	let {
 		tasks,

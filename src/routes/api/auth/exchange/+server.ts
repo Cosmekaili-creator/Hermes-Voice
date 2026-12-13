@@ -1,7 +1,7 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { grantSessionCookie, resolveBinding } from '$lib/server/auth';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
+import { grantSessionCookie, resolveBinding } from '#lib/server/auth.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
 
 /**
  * Exchange a raw voice key for an HttpOnly session cookie.

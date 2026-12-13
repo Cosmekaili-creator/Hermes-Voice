@@ -2,7 +2,7 @@
  * Auto-greet prompt building + reply sanitization. Pure, no I/O — the actual Hermes call
  * lives in `callHermesChat` (hermes.ts); the route (`routes/api/greeting/`) wires them together.
  */
-import type { Locale } from '$lib/i18n';
+import type { Locale } from '#lib/i18n/index.ts';
 import { HERMES_EMPTY_REPLY } from './hermes';
 
 export const GREETING_TIMEOUT_MS = 20_000;

@@ -1,5 +1,5 @@
 import type { RequestHandler } from '@sveltejs/kit';
-import { DEFAULT_PERSONA } from '$lib/persona/types';
+import { DEFAULT_PERSONA } from '#lib/persona/types.ts';
 
 /**
  * Dynamic web app manifest — the home-screen icon label is the single most load-bearing

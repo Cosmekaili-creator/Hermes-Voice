@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/server/bindings.server', () => ({ getBindingById: vi.fn() }));
-vi.mock('$lib/server/hermes', async (importOriginal) => {
-	const actual = await importOriginal<typeof import('$lib/server/hermes')>();
+vi.mock('#lib/server/bindings.server.ts', () => ({ getBindingById: vi.fn() }));
+vi.mock('#lib/server/hermes.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/server/hermes.ts')>();
 	return { ...actual, streamHermesChat: vi.fn() };
 });
 
-import { getBindingById } from '$lib/server/bindings.server';
-import { streamHermesChat } from '$lib/server/hermes';
+import { getBindingById } from '#lib/server/bindings.server.ts';
+import { streamHermesChat } from '#lib/server/hermes.ts';
 import { classifyRunFailure, runTask, sanitizeResult } from './runner.server';
 import { readTasks, writeTasksAtomic } from './store.server';
 import type { TaskRecord } from './types';

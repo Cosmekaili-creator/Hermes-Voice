@@ -12,8 +12,8 @@
  * - Nothing here logs transcript or memory text: one `hv-memory` line per call carries the
  *   binding id, an outcome code and token/cost figures only.
  */
-import type { Locale } from '$lib/i18n';
-import type { TranscriptTurn } from '$lib/voice/transcriptLog';
+import type { Locale } from '#lib/i18n/index.ts';
+import type { TranscriptTurn } from '#lib/voice/transcriptLog.ts';
 import { getBindingById, personaFromBinding } from '../bindings.server';
 import { redactForLog } from '../logRedact';
 import { readEnvTrimmed } from '../runtimeEnv.server';

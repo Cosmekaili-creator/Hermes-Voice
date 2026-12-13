@@ -4,7 +4,7 @@
  * rate, linearly resample to/from the provider rate.
  */
 
-import { PCM_RATE } from '$lib/providers/pcm';
+import { PCM_RATE } from '#lib/providers/pcm.ts';
 
 export const PROVIDER_PCM_RATE = PCM_RATE;
 

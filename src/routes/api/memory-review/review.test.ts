@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HermesToolProgress } from '$lib/server/hermes';
+import type { HermesToolProgress } from '#lib/server/hermes.ts';
 
 type StreamOpts = {
 	request: string;
@@ -14,12 +14,12 @@ type StreamOpts = {
 const streamHermesChat = vi.hoisted(() =>
 	vi.fn<(opts: StreamOpts) => Promise<{ text: string }>>(async () => ({ text: 'saved' }))
 );
-vi.mock('$lib/server/hermes', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/server/hermes')>()),
+vi.mock('#lib/server/hermes.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/hermes.ts')>()),
 	streamHermesChat
 }));
 
-import { MEMORY_REVIEW_TIMEOUT_MS } from '$lib/server/memoryReview.server';
+import { MEMORY_REVIEW_TIMEOUT_MS } from '#lib/server/memoryReview.server.ts';
 import { POST } from './+server';
 
 const ORIGIN = 'http://localhost:5173';
@@ -175,7 +175,7 @@ describe('POST /api/memory-review hardening', () => {
 	});
 
 	it('enforces the daily ceiling per binding, whatever the client address', async () => {
-		const { RATE } = await import('$lib/server/rateLimit.server');
+		const { RATE } = await import('#lib/server/rateLimit.server.ts');
 		for (let i = 0; i < RATE.memoryReviewDaily.limit; i++) {
 			const res = await call({ k: KEY_C, transcript: transcript('daily') });
 			expect(res.status).toBe(202);

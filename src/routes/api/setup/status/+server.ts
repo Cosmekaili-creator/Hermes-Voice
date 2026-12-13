@@ -1,7 +1,7 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { resolveBinding } from '$lib/server/auth';
-import { isMultiUserMode } from '$lib/server/bindings.server';
-import { getSetupMode, isSetupUnlocked } from '$lib/server/setupMode.server';
+import { resolveBinding } from '#lib/server/auth.ts';
+import { isMultiUserMode } from '#lib/server/bindings.server.ts';
+import { getSetupMode, isSetupUnlocked } from '#lib/server/setupMode.server.ts';
 
 export const GET: RequestHandler = async (event) => {
 	const mode = getSetupMode();

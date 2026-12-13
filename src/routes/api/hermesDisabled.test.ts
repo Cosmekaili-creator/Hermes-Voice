@@ -17,20 +17,20 @@ const { callHermesChat, streamHermesChat, scheduleBinding, probeHermes } = vi.ho
 	probeHermes: vi.fn(async () => ({ ok: true as const }))
 }));
 
-vi.mock('$lib/server/hermes', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/server/hermes')>()),
+vi.mock('#lib/server/hermes.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/hermes.ts')>()),
 	callHermesChat,
 	streamHermesChat
 }));
-vi.mock('$lib/server/tasks/runner.server', () => ({ scheduleBinding, abortByTask: new Map() }));
-vi.mock('$lib/server/setupProbes.server', async (importOriginal) => ({
-	...(await importOriginal<typeof import('$lib/server/setupProbes.server')>()),
+vi.mock('#lib/server/tasks/runner.server.ts', () => ({ scheduleBinding, abortByTask: new Map() }));
+vi.mock('#lib/server/setupProbes.server.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/server/setupProbes.server.ts')>()),
 	probeHermes,
 	probeXai: vi.fn(async () => ({ ok: true as const })),
 	probeOpenAI: vi.fn(async () => ({ ok: true as const }))
 }));
 
-import { condenseIdle } from '$lib/server/memory/condense.server';
+import { condenseIdle } from '#lib/server/memory/condense.server.ts';
 import { POST as GREETING } from './greeting/+server';
 import { POST as GLANCE } from './glance/+server';
 import { POST as MEMORY_REVIEW } from './memory-review/+server';

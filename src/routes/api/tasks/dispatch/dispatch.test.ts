@@ -4,8 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mutateTasks, writeTasksAtomic } from '$lib/server/tasks/store.server';
-import { toPublicTask, type TaskBusEvent, type TaskRecord } from '$lib/server/tasks/types';
+import { mutateTasks, writeTasksAtomic } from '#lib/server/tasks/store.server.ts';
+import { toPublicTask, type TaskBusEvent, type TaskRecord } from '#lib/server/tasks/types.ts';
 import { POST } from './+server';
 
 /**
@@ -14,7 +14,7 @@ import { POST } from './+server';
  * canned result and publishes task.done — lets tests exercise raceForTerminal()/inline mode
  * deterministically without any network I/O.
  */
-vi.mock('$lib/server/tasks/runner.server', () => ({
+vi.mock('#lib/server/tasks/runner.server.ts', () => ({
 	scheduleBinding: (bindingId: string) => {
 		void mutateTasks(bindingId, (file) => {
 			const events: TaskBusEvent[] = [];

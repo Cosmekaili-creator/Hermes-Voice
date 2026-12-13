@@ -1,11 +1,11 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { requireVoiceKey } from '$lib/server/auth';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { subscribe, subscriberCount } from '$lib/server/tasks/bus.server';
-import { HEARTBEAT_MS, MAX_SUBSCRIBERS_PER_BINDING } from '$lib/server/tasks/constants';
-import { reconcileStale, readTasks } from '$lib/server/tasks/store.server';
-import { toPublicTask, type TaskBusEvent } from '$lib/server/tasks/types';
+import { requireVoiceKey } from '#lib/server/auth.ts';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { subscribe, subscriberCount } from '#lib/server/tasks/bus.server.ts';
+import { HEARTBEAT_MS, MAX_SUBSCRIBERS_PER_BINDING } from '#lib/server/tasks/constants.ts';
+import { reconcileStale, readTasks } from '#lib/server/tasks/store.server.ts';
+import { toPublicTask, type TaskBusEvent } from '#lib/server/tasks/types.ts';
 
 /** Only events carrying a `.task` (queued/running/done/failed) can be deduped against the
  * snapshot; task.progress/task.reported/task.cleared don't and are always forwarded. */

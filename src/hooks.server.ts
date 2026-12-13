@@ -1,8 +1,8 @@
-import type { Handle } from '@sveltejs/kit';
-import { DEFAULT_PERSONA } from '$lib/persona/types';
-import { resolveBinding } from '$lib/server/auth';
-import { personaFromBinding } from '$lib/server/bindings.server';
-import { LOCALE_COOKIE, resolveRequestLocale } from '$lib/i18n/resolve';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { DEFAULT_PERSONA } from '#lib/persona/types.ts';
+import { resolveBinding } from '#lib/server/auth.ts';
+import { personaFromBinding } from '#lib/server/bindings.server.ts';
+import { LOCALE_COOKIE, resolveRequestLocale } from '#lib/i18n/resolve.ts';
 
 function setSecurityHeaders(response: Response): void {
 	response.headers.set('X-Content-Type-Options', 'nosniff');

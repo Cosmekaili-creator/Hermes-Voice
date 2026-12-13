@@ -1,8 +1,8 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { assertSameOrigin } from '$lib/server/origin.server';
-import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
-import { requireSetupOrOwner } from '$lib/server/setupMode.server';
-import { probeXai } from '$lib/server/setupProbes.server';
+import { assertSameOrigin } from '#lib/server/origin.server.ts';
+import { enforceRateLimit, RATE } from '#lib/server/rateLimit.server.ts';
+import { requireSetupOrOwner } from '#lib/server/setupMode.server.ts';
+import { probeXai } from '#lib/server/setupProbes.server.ts';
 
 export const POST: RequestHandler = async (event) => {
 	assertSameOrigin(event);
