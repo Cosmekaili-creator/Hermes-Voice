@@ -10,11 +10,17 @@ export type MintProbeResult =
 	{ ok: true; value: string; expires_at: number } | { ok: false; code: MintProbeCode };
 
 /**
- * Core mint — non-throwing. Optional apiKey override is for setup tests only.
- * Never logs XAI_API_KEY or the ephemeral value.
+ * Core mint — non-throwing. An explicit `apiKeyOverride` (setup tests, or a binding's own key)
+ * is used EXCLUSIVELY: when it is given but empty the result is `missing_key`, never a silent
+ * fall back to the shared XAI_API_KEY (that would move billing to the wrong account). Only
+ * `undefined` reads the global key.
+ * Never logs any key or the ephemeral value.
  */
 async function mintInternal(apiKeyOverride?: string): Promise<MintProbeResult> {
-	const apiKey = apiKeyOverride?.trim() || readEnvTrimmed('XAI_API_KEY') || undefined;
+	const apiKey =
+		apiKeyOverride !== undefined
+			? apiKeyOverride.trim() || undefined
+			: readEnvTrimmed('XAI_API_KEY') || undefined;
 	if (!apiKey) {
 		return { ok: false, code: 'missing_key' };
 	}
@@ -71,7 +77,8 @@ async function mintInternal(apiKeyOverride?: string): Promise<MintProbeResult> {
 /**
  * Mint an xAI realtime ephemeral client secret.
  * Does not bind session voice/model/tools (session.update on the client).
- * Optional `{ apiKey }` is for server-side setup probes only — `/api/session` must not pass it.
+ * Optional `{ apiKey }` (server-side only) mints with that key instead of the shared
+ * XAI_API_KEY: setup probes, and `/api/session` for a binding that carries its own key.
  *
  * Server-only (`.server.ts`) — do not import from client/shared barrels.
  */

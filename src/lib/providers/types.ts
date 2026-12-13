@@ -1,6 +1,11 @@
 /** Shared provider-adapter types (client-safe). */
 
-import { MAX_HANDS_FREE_SILENCE_MS, MIN_HANDS_FREE_SILENCE_MS } from '$lib/persona/types';
+import {
+	MAX_HANDS_FREE_SILENCE_MS,
+	MAX_IDLE_CHECKIN_MS,
+	MIN_HANDS_FREE_SILENCE_MS,
+	MIN_IDLE_CHECKIN_MS
+} from '$lib/persona/types';
 
 export type ProviderId = 'xai' | 'openai';
 
@@ -50,6 +55,9 @@ export type WireTurnDetection =
 			prefix_padding_ms?: number;
 			create_response?: boolean;
 			interrupt_response?: boolean;
+			/** xAI only: after this much silence with no user turn, the provider starts a response
+			 * (and re-arms after every response until the user speaks). */
+			idle_timeout_ms?: number;
 	  }
 	| {
 			type: 'semantic_vad';
@@ -92,21 +100,43 @@ function clamp(value: number, min: number, max: number): number {
  * `silence_duration_ms` (out of scope / not yet implemented, not a capability gap in
  * `server_vad` itself) — so any override is ignored there and the frozen
  * OPENAI_HANDS_FREE_TURN_DETECTION const is always returned by identity.
+ *
+ * `idleTimeoutMs` (xAI only, null/undefined = off) adds `idle_timeout_ms`, clamped to the
+ * persona bounds. Without it the identity path above is unchanged.
  */
 export function handsFreeTurnDetectionFor(
 	provider: ProviderId,
-	opts?: { silenceMs?: number }
+	opts?: { silenceMs?: number; idleTimeoutMs?: number | null }
 ): Exclude<WireTurnDetection, null> {
 	if (provider === 'openai') {
 		return OPENAI_HANDS_FREE_TURN_DETECTION;
 	}
 	const silenceMs = opts?.silenceMs;
-	if (silenceMs === undefined || silenceMs === DEFAULT_HANDS_FREE_SILENCE_MS) {
+	const idleTimeoutMs = opts?.idleTimeoutMs;
+	const hasIdle = typeof idleTimeoutMs === 'number' && Number.isFinite(idleTimeoutMs);
+	if (!hasIdle && (silenceMs === undefined || silenceMs === DEFAULT_HANDS_FREE_SILENCE_MS)) {
 		return XAI_HANDS_FREE_TURN_DETECTION;
 	}
 	return {
 		...XAI_HANDS_FREE_TURN_DETECTION,
-		silence_duration_ms: clamp(silenceMs, MIN_HANDS_FREE_SILENCE_MS, MAX_HANDS_FREE_SILENCE_MS)
+		...(silenceMs !== undefined && silenceMs !== DEFAULT_HANDS_FREE_SILENCE_MS
+			? {
+					silence_duration_ms: clamp(
+						silenceMs,
+						MIN_HANDS_FREE_SILENCE_MS,
+						MAX_HANDS_FREE_SILENCE_MS
+					)
+				}
+			: {}),
+		...(hasIdle
+			? {
+					idle_timeout_ms: clamp(
+						Math.round(idleTimeoutMs),
+						MIN_IDLE_CHECKIN_MS,
+						MAX_IDLE_CHECKIN_MS
+					)
+				}
+			: {})
 	};
 }
 
@@ -131,10 +161,9 @@ export type RealtimeClientHandlers = {
 
 /**
  * Requests user-side speech-to-text from the realtime provider (opt-in memory-review
- * feature — see VoicePersona.reviewConversationForMemory). `languageHint` is wired
- * through but deliberately left unset by every current caller: the app's design mirrors
- * the user's spoken language rather than pinning it from the UI locale, and forcing a
- * hint here would fight that. Left in place for a future caller that wants it.
+ * feature — see VoicePersona.reviewConversationForMemory). `languageHint` is left unset
+ * by default: the app mirrors the user's spoken language rather than pinning it from the UI
+ * locale. It is set only for a binding that pins its spoken language (VoicePersona.spokenLocale).
  */
 export type InputTranscription = {
 	model: string;
@@ -152,6 +181,8 @@ export type RealtimeClientOptions = {
 	/** false → binding has no Hermes backend: no tools registered.
 	 *  Omitted → true (today's behavior). */
 	hermesEnabled?: boolean;
+	/** xAI only: output speech speed multiplier. Omit/null → provider default (no field sent). */
+	outputSpeed?: number | null;
 };
 
 /** Optional mic stream for WebRTC connect (shared with Lounge capture). */

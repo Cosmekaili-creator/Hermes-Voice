@@ -1,3 +1,5 @@
+import { isLocale, type Locale } from '$lib/i18n/types';
+
 /**
  * Voice persona — per-binding presentation/behavior overrides layered on top of the
  * default Hermes persona. Client-safe: no `$env`, no server imports. Persona is NOT a
@@ -35,6 +37,24 @@ export type VoicePersona = {
 	 * Hermes base/key fields of the row are optional.
 	 */
 	hermesEnabled: boolean;
+	/**
+	 * Free-text notes from the deployer, appended to this binding's realtime instructions
+	 * (file-only, never HTTP-settable). NOT a secret: it ships to the browser with the rest of
+	 * the persona, so never put credentials in it. Default '' (inert, prompt byte-identical).
+	 */
+	customInstructions: string;
+	/**
+	 * xAI only, hands-free only: ask the provider to start a response after this many ms of
+	 * user silence (a gentle check-in). `null` = off (today's behavior). File-only.
+	 */
+	idleCheckInMs: number | null;
+	/** xAI only: output speech speed multiplier (0.7-1.5). `null` = provider default. File-only. */
+	speechSpeed: number | null;
+	/**
+	 * Pin the language the assistant speaks (and hint for transcription), instead of following
+	 * the interface language. `null` = follow the interface language. File-only.
+	 */
+	spokenLocale: Locale | null;
 };
 
 export const DEFAULT_ASSISTANT_NAME = 'Hermes';
@@ -49,8 +69,18 @@ export const DEFAULT_PERSONA: VoicePersona = {
 	defaultTalkMode: null,
 	reviewConversationForMemory: false,
 	voiceId: null,
-	hermesEnabled: true
+	hermesEnabled: true,
+	customInstructions: '',
+	idleCheckInMs: null,
+	speechSpeed: null,
+	spokenLocale: null
 };
+
+export const MIN_IDLE_CHECKIN_MS = 15_000;
+export const MAX_IDLE_CHECKIN_MS = 120_000;
+export const MIN_SPEECH_SPEED = 0.7;
+export const MAX_SPEECH_SPEED = 1.5;
+export const MAX_CUSTOM_INSTRUCTIONS_CHARS = 2000;
 
 export const MIN_HANDS_FREE_SILENCE_MS = 400;
 export const MAX_HANDS_FREE_SILENCE_MS = 15_000;
@@ -75,6 +105,39 @@ function normalizeSilenceMs(raw: unknown, fallback: number): number {
 	if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
 	const rounded = Math.round(raw);
 	return Math.min(MAX_HANDS_FREE_SILENCE_MS, Math.max(MIN_HANDS_FREE_SILENCE_MS, rounded));
+}
+
+/** Control chars other than \n (C0 + C1 + DEL). */
+// eslint-disable-next-line no-control-regex
+const NON_NEWLINE_CONTROL_RE = /[\x00-\x09\x0B-\x1F\x7F-\x9F]/g;
+
+/**
+ * Free-text deployer notes: normalize line endings, drop control characters (tab becomes a
+ * space), remove the `<<<`/`>>>` marker sequences the prompt builders use as delimiters,
+ * collapse runs of blank lines, trim and cap. Non-strings become ''.
+ */
+export function normalizeCustomInstructions(raw: unknown): string {
+	if (typeof raw !== 'string') return '';
+	let s = raw.replace(/\r\n?/g, '\n').replace(/\t/g, ' ');
+	s = s.replace(NON_NEWLINE_CONTROL_RE, '');
+	// Loop: removing one marker can splice its neighbours into a new one (`<<<<<<` style).
+	while (/<<<|>>>/.test(s)) s = s.replace(/<<<|>>>/g, '');
+	s = s.replace(/\n{3,}/g, '\n\n');
+	s = s.trim().slice(0, MAX_CUSTOM_INSTRUCTIONS_CHARS).trim();
+	return s;
+}
+
+function normalizeIdleCheckInMs(raw: unknown, fallback: number | null): number | null {
+	if (raw === null) return null;
+	if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+	return Math.min(MAX_IDLE_CHECKIN_MS, Math.max(MIN_IDLE_CHECKIN_MS, Math.round(raw)));
+}
+
+function normalizeSpeechSpeed(raw: unknown, fallback: number | null): number | null {
+	if (raw === null) return null;
+	if (typeof raw !== 'number' || !Number.isFinite(raw)) return fallback;
+	const clamped = Math.min(MAX_SPEECH_SPEED, Math.max(MIN_SPEECH_SPEED, raw));
+	return Math.round(clamped * 100) / 100;
 }
 
 function normalizeTalkMode(raw: unknown): 'ptt' | 'handsfree' | null {
@@ -121,8 +184,17 @@ export function normalizePersona(raw: unknown): VoicePersona {
 			DEFAULT_PERSONA.reviewConversationForMemory
 		),
 		voiceId: normalizeVoiceId(o.voiceId),
-		hermesEnabled: normalizeBool(o.hermesEnabled, DEFAULT_PERSONA.hermesEnabled)
+		hermesEnabled: normalizeBool(o.hermesEnabled, DEFAULT_PERSONA.hermesEnabled),
+		customInstructions: normalizeCustomInstructions(o.customInstructions),
+		idleCheckInMs: normalizeIdleCheckInMs(o.idleCheckInMs, DEFAULT_PERSONA.idleCheckInMs),
+		speechSpeed: normalizeSpeechSpeed(o.speechSpeed, DEFAULT_PERSONA.speechSpeed),
+		spokenLocale: normalizePersonaLocale(o.spokenLocale, DEFAULT_PERSONA.spokenLocale)
 	};
+}
+
+function normalizePersonaLocale(raw: unknown, fallback: Locale | null): Locale | null {
+	if (raw === null) return null;
+	return isLocale(raw) ? raw : fallback;
 }
 
 function normalizeTalkModePatch(
@@ -181,6 +253,43 @@ export function mergePersonaPatch(current: VoicePersona, body: unknown): VoicePe
 		voiceId: has('voiceId') ? normalizeVoiceIdPatch(o.voiceId, current.voiceId) : current.voiceId,
 		hermesEnabled: has('hermesEnabled')
 			? normalizeBool(o.hermesEnabled, current.hermesEnabled)
-			: current.hermesEnabled
+			: current.hermesEnabled,
+		// File-only voice options: never taken from a patch body, always carried over.
+		customInstructions: current.customInstructions,
+		idleCheckInMs: current.idleCheckInMs,
+		speechSpeed: current.speechSpeed,
+		spokenLocale: current.spokenLocale
 	};
+}
+
+/**
+ * The persona keys an owner may set over HTTP (`/api/owner/users*`). Everything else on
+ * VoicePersona (hermesEnabled, customInstructions, idleCheckInMs, speechSpeed, spokenLocale)
+ * is file-only: a deployer edits `data/bindings.json` by hand.
+ */
+export const HTTP_SETTABLE_PERSONA_KEYS = [
+	'assistantName',
+	'addressName',
+	'formalAddress',
+	'patientSilence',
+	'autoGreet',
+	'handsFreeSilenceMs',
+	'defaultTalkMode',
+	'reviewConversationForMemory',
+	'voiceId'
+] as const;
+
+/**
+ * Only own-properties named in HTTP_SETTABLE_PERSONA_KEYS survive; feed the result to
+ * `mergePersonaPatch` (PATCH) or `normalizePersona` (POST) so file-only fields can never be
+ * set over HTTP.
+ */
+export function pickHttpPersonaFields(body: unknown): Record<string, unknown> {
+	if (!body || typeof body !== 'object') return {};
+	const o = body as Record<string, unknown>;
+	const out: Record<string, unknown> = {};
+	for (const key of HTTP_SETTABLE_PERSONA_KEYS) {
+		if (Object.prototype.hasOwnProperty.call(o, key)) out[key] = o[key];
+	}
+	return out;
 }

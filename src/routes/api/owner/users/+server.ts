@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { json, type RequestHandler } from '@sveltejs/kit';
-import { normalizePersona } from '$lib/persona/types';
+import { normalizePersona, pickHttpPersonaFields } from '$lib/persona/types';
 import { isStrongVoiceKey, requireOwner, requireVoiceKey } from '$lib/server/auth';
 import {
 	defaultHermesBase,
@@ -97,7 +97,7 @@ export const POST: RequestHandler = async (event) => {
 		// persona to preserve, so normalizePersona()'s "absent/invalid field falls back to
 		// DEFAULT_PERSONA" behavior is exactly right here (unlike the PATCH route, which
 		// must use mergePersonaPatch() against the current row instead).
-		...normalizePersona(body)
+		...normalizePersona(pickHttpPersonaFields(body))
 	};
 
 	const next = { version: 1 as const, users: [...imported.file.users, user] };

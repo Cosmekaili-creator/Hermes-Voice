@@ -1,7 +1,7 @@
-import { json, type RequestHandler } from '@sveltejs/kit';
+import { error, json, type RequestHandler } from '@sveltejs/kit';
 import { resolveSessionConfig } from '$lib/providers/active.server';
 import { requireVoiceKey } from '$lib/server/auth';
-import { personaFromBinding } from '$lib/server/bindings.server';
+import { bindingXaiKey, personaFromBinding } from '$lib/server/bindings.server';
 import { assertSameOrigin } from '$lib/server/origin.server';
 import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
 import { mintRealtimeClientSecret as mintOpenAI } from '$lib/server/openai';
@@ -14,8 +14,16 @@ export const POST: RequestHandler = async (event) => {
 	enforceRateLimit(event, 'mint', RATE.mint.limit, RATE.mint.windowMs, binding.id);
 
 	const config = resolveSessionConfig(personaFromBinding(binding));
+	// A binding's own xAI key is used exclusively (never falls back to the shared key, so
+	// billing cannot silently move). A malformed stored key, or an own key under a process
+	// running the OpenAI provider, fails the session instead of guessing. Never log the key.
+	const xk = bindingXaiKey(binding);
+	if (xk.kind === 'invalid') error(500, 'Session mint unavailable');
+	if (xk.kind === 'own' && config.provider !== 'xai') error(500, 'Session mint unavailable');
 	const token =
-		config.provider === 'openai' ? await mintOpenAI({ model: config.model }) : await mintXai();
+		config.provider === 'openai'
+			? await mintOpenAI({ model: config.model })
+			: await mintXai(xk.kind === 'own' ? { apiKey: xk.key } : undefined);
 
 	return json({
 		value: token.value,

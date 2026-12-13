@@ -24,6 +24,61 @@ export type {
 	WireTurnDetection
 };
 
+export type XaiSessionUpdateConfig = {
+	model: string;
+	voice: string;
+	inputTranscription: InputTranscription | null;
+	asyncTasksEnabled: boolean;
+	hermesEnabled: boolean;
+	outputSpeed?: number | null;
+};
+
+/**
+ * Pure builder of the xAI `session.update` message. Every optional feature is a conditional
+ * spread, so a configuration without it produces the byte-identical payload it always did
+ * (pinned by xai/sessionPayload.test.ts).
+ */
+export function buildXaiSessionUpdate(
+	state: { instructions: string; turnDetection: WireTurnDetection },
+	config: XaiSessionUpdateConfig
+) {
+	const { inputTranscription, outputSpeed } = config;
+	return {
+		type: 'session.update',
+		session: {
+			model: config.model,
+			voice: config.voice,
+			instructions: state.instructions,
+			turn_detection: state.turnDetection,
+			tools: [...resolveVoiceTools(config.asyncTasksEnabled, config.hermesEnabled)],
+			audio: {
+				input: {
+					format: { type: 'audio/pcm', rate: PCM_RATE },
+					// Conditional: flag off (inputTranscription null) must produce a byte-identical
+					// payload to before this feature existed — see VoicePersona.reviewConversationForMemory.
+					...(inputTranscription
+						? {
+								transcription: {
+									model: inputTranscription.model || DEFAULT_INPUT_TRANSCRIPTION_MODEL,
+									...(inputTranscription.languageHint
+										? { language_hint: inputTranscription.languageHint }
+										: {})
+								}
+							}
+						: {})
+				},
+				output: {
+					format: { type: 'audio/pcm', rate: PCM_RATE },
+					// Conditional: unset speed leaves the output block byte-identical.
+					...(typeof outputSpeed === 'number' && Number.isFinite(outputSpeed)
+						? { speed: outputSpeed }
+						: {})
+				}
+			}
+		}
+	};
+}
+
 /**
  * Browser WebSocket client for xAI realtime.
  * Auth via subprotocol `xai-client-secret.<ephemeral>` (browsers cannot set Authorization).
@@ -48,34 +103,17 @@ export function createRealtimeClient(
 	const hermesEnabled = options.hermesEnabled ?? true;
 
 	function sessionUpdatePayload() {
-		return {
-			type: 'session.update',
-			session: {
+		return buildXaiSessionUpdate(
+			{ instructions: cachedInstructions, turnDetection: cachedTurnDetection },
+			{
 				model,
 				voice,
-				instructions: cachedInstructions,
-				turn_detection: cachedTurnDetection,
-				tools: [...resolveVoiceTools(asyncTasksEnabled, hermesEnabled)],
-				audio: {
-					input: {
-						format: { type: 'audio/pcm', rate: PCM_RATE },
-						// Conditional: flag off (inputTranscription null) must produce a byte-identical
-						// payload to before this feature existed — see VoicePersona.reviewConversationForMemory.
-						...(inputTranscription
-							? {
-									transcription: {
-										model: inputTranscription.model || DEFAULT_INPUT_TRANSCRIPTION_MODEL,
-										...(inputTranscription.languageHint
-											? { language_hint: inputTranscription.languageHint }
-											: {})
-									}
-								}
-							: {})
-					},
-					output: { format: { type: 'audio/pcm', rate: PCM_RATE } }
-				}
+				inputTranscription,
+				asyncTasksEnabled,
+				hermesEnabled,
+				outputSpeed: options.outputSpeed
 			}
-		};
+		);
 	}
 
 	function send(obj: Record<string, unknown>) {

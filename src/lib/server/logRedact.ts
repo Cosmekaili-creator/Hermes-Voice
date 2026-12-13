@@ -18,6 +18,7 @@ export function redactForLog(input: string, max = 200): string {
 	s = s.replace(/openai-insecure-api-key\.[A-Za-z0-9._-]+/gi, 'openai-insecure-api-key.[REDACTED]');
 	s = s.replace(/\bek_[A-Za-z0-9]{8,}\b/g, 'ek_[REDACTED]');
 	s = s.replace(/\bsk-[A-Za-z0-9]{8,}\b/g, 'sk-[REDACTED]');
+	s = s.replace(/\bxai-[A-Za-z0-9]{16,}\b/g, 'xai-[REDACTED]');
 	s = s.replace(
 		/("(?:value|api_key|token|secret|password)"\s*:\s*")[^"]{8,}(")/gi,
 		'$1[REDACTED]$2'

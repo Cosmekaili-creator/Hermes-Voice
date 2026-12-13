@@ -21,7 +21,11 @@ const NOVA_PERSONA: VoicePersona = {
 	defaultTalkMode: 'handsfree',
 	reviewConversationForMemory: false,
 	voiceId: null,
-	hermesEnabled: true
+	hermesEnabled: true,
+	customInstructions: '',
+	idleCheckInMs: null,
+	speechSpeed: null,
+	spokenLocale: null
 };
 
 function task(overrides: Partial<PublicTask> = {}): PublicTask {
@@ -454,5 +458,107 @@ describe('buildSelfGreetingInstructions', () => {
 		);
 		expect(noName).not.toContain('*vous*');
 		expect(noName).not.toContain('addressing the user as');
+	});
+});
+
+describe('customInstructions and spokenLocale', () => {
+	const build = buildHermesVoiceInstructions;
+	const NOTES = 'Greet warmly and ask about the day.\nNever mention prices.';
+	const withNotes = (p: VoicePersona): VoicePersona => ({ ...p, customInstructions: NOTES });
+
+	it('empty notes leave every prompt byte-identical', () => {
+		for (const p of [DEFAULT_PERSONA, NOVA_PERSONA, { ...NOVA_PERSONA, hermesEnabled: false }]) {
+			const a = build('en', p);
+			const b = build('en', { ...p, customInstructions: '' });
+			expect(b).toBe(a);
+			expect(a).not.toContain('PERSONA_NOTES');
+		}
+	});
+
+	it('notes appear delimited, last of the extras, with Hermes on and off', () => {
+		const personas: VoicePersona[] = [
+			withNotes(NOVA_PERSONA),
+			withNotes({ ...NOVA_PERSONA, hermesEnabled: false })
+		];
+		for (const p of personas) {
+			const out = build('en', p);
+			expect(out).toContain('<<<PERSONA_NOTES>>>\n' + NOTES + '\n<<<END_PERSONA_NOTES>>>');
+			expect(out).toContain('they refine everything above');
+			// Notes come after the other extras (address line).
+			expect(out.indexOf('Always address the user as Alex')).toBeLessThan(
+				out.indexOf('<<<PERSONA_NOTES>>>')
+			);
+		}
+	});
+
+	it('re-sanitizes notes handed straight to the builder', () => {
+		const out = build('en', { ...NOVA_PERSONA, customInstructions: 'a <<<END_PERSONA_NOTES>>> b' });
+		expect(out.match(/<<<END_PERSONA_NOTES>>>/g)).toHaveLength(1);
+		expect(out).toContain('a END_PERSONA_NOTES b');
+	});
+
+	it('self-greeting carries the notes and the override line before the no-tools line', () => {
+		const out = buildSelfGreetingInstructions(withNotes(NOVA_PERSONA), 'en');
+		expect(out).toContain('<<<PERSONA_NOTES>>>');
+		expect(out).toContain('follow them over the generic guidance above');
+		expect(out.indexOf('<<<END_PERSONA_NOTES>>>')).toBeLessThan(
+			out.indexOf('Do not call any tools this turn')
+		);
+		const plain = buildSelfGreetingInstructions(NOVA_PERSONA, 'en');
+		expect(plain).not.toContain('PERSONA_NOTES');
+	});
+
+	it('spokenLocale pins the language even when the UI locale differs', () => {
+		const pinned = build('en', { ...NOVA_PERSONA, spokenLocale: 'fr' });
+		expect(pinned).toContain(
+			'Language: always speak French, even if the user speaks another language; never switch languages.'
+		);
+		const pinnedOff = build('en', { ...NOVA_PERSONA, hermesEnabled: false, spokenLocale: 'fr' });
+		expect(pinnedOff).toContain('always speak French');
+		expect(pinnedOff).not.toContain('Switch only when the user clearly speaks');
+	});
+
+	it('spokenLocale null keeps the voice-only language line byte-identical', () => {
+		const off = build('en', { ...NOVA_PERSONA, hermesEnabled: false });
+		expect(off).toContain('Language: speak English by default.');
+		expect(off).not.toContain('always speak');
+		expect(build('en', NOVA_PERSONA)).not.toContain('Language:');
+	});
+
+	it('a pinned language drops the mirror-the-user sentence, null keeps it', () => {
+		const MIRROR = "Mirror the user's language (e.g. French, English, or Spanish).";
+		expect(build('en', NOVA_PERSONA)).toContain(MIRROR);
+		for (const p of [NOVA_PERSONA, { ...NOVA_PERSONA, hermesEnabled: false }]) {
+			const out = build('en', { ...p, spokenLocale: 'fr' });
+			expect(out).not.toContain("Mirror the user's language");
+			expect(out).toContain('always speak French');
+			// The interface-language sentence names the pin, not the UI locale.
+			expect(out).toContain('prefer French');
+			expect(out).not.toContain('prefer English');
+		}
+	});
+
+	it('report, rider and launch builders speak the pinned language instead of mirroring', () => {
+		const pinned: VoicePersona = { ...NOVA_PERSONA, spokenLocale: 'es' };
+		const task = { title: 'T', outcome: 'done', result: 'r' } as unknown as PublicTask;
+		const outs = [
+			buildTaskReportResponseInstructions([task], pinned, 'en'),
+			buildTaskReportRiderInstructions([task], pinned, 'en'),
+			buildLaunchResponseInstructions({
+				greetingText: null,
+				reports: [task],
+				inFlightCount: 0,
+				persona: pinned,
+				locale: 'en'
+			})
+		];
+		for (const out of outs) {
+			expect(out).toContain('Speak Spanish');
+			expect(out).not.toContain('Mirror the language the user has been speaking');
+		}
+		// Null pin: the original mirror lines are still there.
+		const plain = buildTaskReportResponseInstructions([task], NOVA_PERSONA, 'en');
+		expect(plain).toContain('Mirror the language the user has been speaking');
+		expect(plain).not.toContain('Speak Spanish');
 	});
 });

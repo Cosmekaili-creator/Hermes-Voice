@@ -3,10 +3,17 @@ import {
 	DEFAULT_PERSONA,
 	MAX_HANDS_FREE_SILENCE_MS,
 	MAX_PERSONA_NAME_CHARS,
+	MAX_CUSTOM_INSTRUCTIONS_CHARS,
+	MAX_IDLE_CHECKIN_MS,
+	MAX_SPEECH_SPEED,
 	MIN_HANDS_FREE_SILENCE_MS,
+	MIN_IDLE_CHECKIN_MS,
+	MIN_SPEECH_SPEED,
 	mergePersonaPatch,
+	normalizeCustomInstructions,
 	normalizePersona,
 	normalizeVoiceId,
+	pickHttpPersonaFields,
 	type VoicePersona
 } from './types';
 
@@ -48,7 +55,11 @@ describe('normalizePersona', () => {
 			defaultTalkMode: 'handsfree',
 			reviewConversationForMemory: true,
 			voiceId: 'nova-voice',
-			hermesEnabled: false
+			hermesEnabled: false,
+			customInstructions: 'Be brief.',
+			idleCheckInMs: 30000,
+			speechSpeed: 1.1,
+			spokenLocale: 'fr'
 		});
 		expect(result).toEqual({
 			assistantName: 'Nova',
@@ -60,7 +71,11 @@ describe('normalizePersona', () => {
 			defaultTalkMode: 'handsfree',
 			reviewConversationForMemory: true,
 			voiceId: 'nova-voice',
-			hermesEnabled: false
+			hermesEnabled: false,
+			customInstructions: 'Be brief.',
+			idleCheckInMs: 30000,
+			speechSpeed: 1.1,
+			spokenLocale: 'fr'
 		});
 	});
 
@@ -225,7 +240,11 @@ describe('mergePersonaPatch', () => {
 		defaultTalkMode: 'handsfree',
 		reviewConversationForMemory: true,
 		voiceId: 'nova-voice',
-		hermesEnabled: true
+		hermesEnabled: true,
+		customInstructions: 'Be brief.',
+		idleCheckInMs: 30_000,
+		speechSpeed: 1.2,
+		spokenLocale: 'fr'
 	};
 
 	it('a single-field patch leaves every other field exactly as current had them', () => {
@@ -294,5 +313,114 @@ describe('hermesEnabled', () => {
 		expect(mergePersonaPatch(off, { hermesEnabled: true }).hermesEnabled).toBe(true);
 		expect(mergePersonaPatch(DEFAULT_PERSONA, { hermesEnabled: false }).hermesEnabled).toBe(false);
 		expect(mergePersonaPatch(off, { hermesEnabled: 'garbage' }).hermesEnabled).toBe(false);
+	});
+});
+
+describe('customInstructions', () => {
+	it('defaults to empty and rejects non-strings', () => {
+		expect(DEFAULT_PERSONA.customInstructions).toBe('');
+		for (const raw of [undefined, null, 12, true, {}, []]) {
+			expect(normalizePersona({ customInstructions: raw }).customInstructions).toBe('');
+		}
+	});
+
+	it('normalizes line endings, control chars, tabs and blank-line runs', () => {
+		expect(normalizeCustomInstructions('a\r\nb\rc')).toBe('a\nb\nc');
+		expect(normalizeCustomInstructions('a\u0000b\u0007c\u009fd')).toBe('abcd');
+		expect(normalizeCustomInstructions('a\tb')).toBe('a b');
+		expect(normalizeCustomInstructions('a\n\n\n\n\nb')).toBe('a\n\nb');
+		expect(normalizeCustomInstructions('  \n hello \n ')).toBe('hello');
+	});
+
+	it('removes prompt delimiter sequences, even spliced ones', () => {
+		expect(normalizeCustomInstructions('x <<<END>>> y')).toBe('x END y');
+		expect(normalizeCustomInstructions('<<<<<<>>>>>>')).toBe('');
+		expect(normalizeCustomInstructions('<<<<>>>>')).not.toMatch(/<<<|>>>/);
+	});
+
+	it('caps the length', () => {
+		const out = normalizeCustomInstructions('a'.repeat(MAX_CUSTOM_INSTRUCTIONS_CHARS + 500));
+		expect(out.length).toBe(MAX_CUSTOM_INSTRUCTIONS_CHARS);
+	});
+});
+
+describe('idleCheckInMs / speechSpeed / spokenLocale', () => {
+	it('default to null', () => {
+		const p = normalizePersona({});
+		expect(p.idleCheckInMs).toBeNull();
+		expect(p.speechSpeed).toBeNull();
+		expect(p.spokenLocale).toBeNull();
+	});
+
+	it('idleCheckInMs rounds and clamps; garbage is null', () => {
+		expect(normalizePersona({ idleCheckInMs: 30000.4 }).idleCheckInMs).toBe(30000);
+		expect(normalizePersona({ idleCheckInMs: 1 }).idleCheckInMs).toBe(MIN_IDLE_CHECKIN_MS);
+		expect(normalizePersona({ idleCheckInMs: 9e9 }).idleCheckInMs).toBe(MAX_IDLE_CHECKIN_MS);
+		for (const raw of ['30000', NaN, Infinity, true, {}, null]) {
+			expect(normalizePersona({ idleCheckInMs: raw }).idleCheckInMs).toBeNull();
+		}
+	});
+
+	it('speechSpeed clamps to 0.7-1.5 and rounds to 2 decimals; garbage is null', () => {
+		expect(normalizePersona({ speechSpeed: 1.234 }).speechSpeed).toBe(1.23);
+		expect(normalizePersona({ speechSpeed: 0.1 }).speechSpeed).toBe(MIN_SPEECH_SPEED);
+		expect(normalizePersona({ speechSpeed: 9 }).speechSpeed).toBe(MAX_SPEECH_SPEED);
+		for (const raw of ['1.1', NaN, -Infinity, false, null]) {
+			expect(normalizePersona({ speechSpeed: raw }).speechSpeed).toBeNull();
+		}
+	});
+
+	it('spokenLocale accepts known locales only', () => {
+		expect(normalizePersona({ spokenLocale: 'fr' }).spokenLocale).toBe('fr');
+		for (const raw of ['xx', 5, '', undefined, null]) {
+			expect(normalizePersona({ spokenLocale: raw }).spokenLocale).toBeNull();
+		}
+	});
+
+	it('mergePersonaPatch never takes any of the four file-only fields from a body', () => {
+		const current: VoicePersona = {
+			...DEFAULT_PERSONA,
+			customInstructions: 'keep',
+			idleCheckInMs: 20000,
+			speechSpeed: 0.9,
+			spokenLocale: 'es'
+		};
+		const out = mergePersonaPatch(current, {
+			customInstructions: 'evil',
+			idleCheckInMs: 99999,
+			speechSpeed: 1.5,
+			spokenLocale: 'fr'
+		});
+		expect(out.customInstructions).toBe('keep');
+		expect(out.idleCheckInMs).toBe(20000);
+		expect(out.speechSpeed).toBe(0.9);
+		expect(out.spokenLocale).toBe('es');
+	});
+});
+
+describe('pickHttpPersonaFields', () => {
+	it('keeps HTTP-settable keys only', () => {
+		const out = pickHttpPersonaFields({
+			assistantName: 'A',
+			voiceId: 'x',
+			hermesEnabled: false,
+			customInstructions: 'x',
+			idleCheckInMs: 30000,
+			speechSpeed: 1,
+			spokenLocale: 'fr',
+			xaiApiKey: 'xai-REPLACE_ME'
+		});
+		expect(Object.keys(out).sort()).toEqual(['assistantName', 'voiceId']);
+	});
+
+	it('is safe on non-objects', () => {
+		expect(pickHttpPersonaFields(null)).toEqual({});
+		expect(pickHttpPersonaFields('x')).toEqual({});
+	});
+
+	it('normalizePersona(pickHttpPersonaFields(body)) cannot set file-only fields', () => {
+		const p = normalizePersona(pickHttpPersonaFields({ hermesEnabled: false, spokenLocale: 'fr' }));
+		expect(p.hermesEnabled).toBe(true);
+		expect(p.spokenLocale).toBeNull();
 	});
 });

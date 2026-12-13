@@ -24,6 +24,11 @@ import {
 	buildTaskReportRiderInstructions
 } from './instructions';
 import { PROVIDER_PCM_RATE } from './pcm';
+import {
+	classifyResponseCreated,
+	isServerIdlePending,
+	MAX_CONSECUTIVE_IDLE_CHECKINS
+} from './idleCheckIn';
 import { createTranscriptLog, readUserTranscriptEvent } from './transcriptLog';
 import {
 	createRealtimeClientFor,
@@ -281,6 +286,23 @@ export function createVoiceDemo(
 	let networkWatchAttached = false;
 	/** True while hands-free is armed for continuous listen (may outlive UI idle briefly). */
 	let handsfreeArmed = $state(false);
+	/**
+	 * Opt-in idle check-in bookkeeping (VoicePersona.idleCheckInMs; all inert while that is
+	 * null). `idleCheckInLive` mirrors whether the turn_detection last SENT to the provider
+	 * carries `idle_timeout_ms` (set from the vad actually passed to connect/setTurnDetection,
+	 * cleared on close). `idleCheckInSuppressed` switches the timer off after
+	 * MAX_CONSECUTIVE_IDLE_CHECKINS unanswered check-ins until the user speaks again.
+	 */
+	let idleCheckInLive = false;
+	let idleCheckInSuppressed = false;
+	let idleCheckInCount = 0;
+	/** Turn ID of an accepted server-initiated check-in response, while it is in flight. */
+	let checkInTurnId: number | null = null;
+	/** True after a server-initiated response was cancelled: its stray deltas/done are ignored. */
+	let ignoringServerResponse = false;
+	/** When the provider last announced an idle check-in (`timeout_triggered`) that no
+	 * `response.created` has consumed yet; null otherwise. Stale after SERVER_IDLE_PENDING_MS. */
+	let serverIdlePendingAt: number | null = null;
 	/**
 	 * Automatic-reconnect bookkeeping (see attemptAutoReconnect() below). Plain `let`, not
 	 * $state — like `turnId`/`busy`'s internal-bookkeeping siblings, this is not UI-reactive
@@ -592,10 +614,89 @@ export function createVoiceDemo(
 		return token?.provider ?? 'xai';
 	}
 
+	/** Locale for every prompt builder: a binding that pins its spoken language wins over the
+	 * interface language. `spokenLocale` null (every existing binding) = exactly getLocale(). */
+	function instructionLocale() {
+		return persona.spokenLocale ?? getLocale();
+	}
+
 	function turnDetectionForMode(mode: TalkMode = talkMode): TurnDetection {
-		return mode === 'handsfree'
-			? handsFreeTurnDetectionFor(activeProvider(), { silenceMs: persona.handsFreeSilenceMs })
-			: null;
+		if (mode !== 'handsfree') return null;
+		// Idle check-in only while hands-free is armed and not capped (xAI honours it; the
+		// OpenAI path ignores the option). Null field: exactly today's call.
+		const idleMs =
+			persona.idleCheckInMs !== null && handsfreeArmed && !idleCheckInSuppressed
+				? persona.idleCheckInMs
+				: null;
+		return handsFreeTurnDetectionFor(activeProvider(), {
+			silenceMs: persona.handsFreeSilenceMs,
+			...(idleMs !== null ? { idleTimeoutMs: idleMs } : {})
+		});
+	}
+
+	function vadHasIdleTimeout(vad: TurnDetection): boolean {
+		return !!vad && vad.type === 'server_vad' && typeof vad.idle_timeout_ms === 'number';
+	}
+
+	/** Send the turn detection for `mode` and remember whether it carries the idle timer. */
+	function applyTurnDetection(mode: TalkMode = talkMode) {
+		const vad = turnDetectionForMode(mode);
+		idleCheckInLive = vadHasIdleTimeout(vad);
+		client?.setTurnDetection(vad);
+	}
+
+	/**
+	 * Re-send turn detection only when the idle timer should be on/off and the provider is not
+	 * already in that state. No-op for bindings without idleCheckInMs and when nothing changed
+	 * (so it never costs an extra session.update).
+	 */
+	function syncIdleCheckIn() {
+		if (persona.idleCheckInMs === null) return;
+		if (!client?.open) return;
+		if (vadHasIdleTimeout(turnDetectionForMode()) === idleCheckInLive) return;
+		applyTurnDetection();
+	}
+
+	function cancelServerResponse() {
+		ignoringServerResponse = true;
+		try {
+			client?.cancelResponse();
+		} catch {
+			/* ignore */
+		}
+	}
+
+	/** Adopt a server-initiated check-in response as an app turn (mirrors the speech_stopped
+	 * branch, minus the user-turn bookkeeping: no userTurnSeq bump, streak untouched). */
+	function beginServerInitiatedTurn() {
+		turnId += 1;
+		const myTurn = turnId;
+		checkInTurnId = myTurn;
+		busy = true;
+		state = 'thinking';
+		syncMicSend();
+		statusOverride = null;
+		pulse(8);
+		clearThinkTimer();
+		thinkTimer = setTimeout(() => {
+			if (destroyed || myTurn !== turnId) return;
+			if (state === 'thinking' && !hermesBridgeActive) {
+				if (checkInTurnId === myTurn) {
+					// A check-in is a nicety: never an error banner. Quietly go back to listening.
+					console.warn('Hermes Voice: idle check-in produced no reply, continuing silently');
+					checkInTurnId = null;
+					cancelServerResponse();
+					void rearmListening();
+					return;
+				}
+				fail('error.noReply');
+			}
+		}, THINK_TIMEOUT_MS);
+		idleCheckInCount += 1;
+		if (idleCheckInCount >= MAX_CONSECUTIVE_IDLE_CHECKINS) {
+			idleCheckInSuppressed = true;
+			syncIdleCheckIn();
+		}
 	}
 
 	/**
@@ -1024,6 +1125,7 @@ export function createVoiceDemo(
 	function hardDisarmCapture() {
 		handsfreeArmed = false;
 		capture?.stop();
+		syncIdleCheckIn();
 	}
 
 	function fail(code: VoiceErrorCode, opts?: { reconnect?: boolean }) {
@@ -2046,7 +2148,7 @@ export function createVoiceDemo(
 		claimedReports = claimed;
 		setPendingReports(pendingReports.filter((t) => !claimedIds.has(t.id)));
 
-		const instructions = buildTaskReportResponseInstructions(claimed, persona, getLocale());
+		const instructions = buildTaskReportResponseInstructions(claimed, persona, instructionLocale());
 		playback?.interrupt();
 		state = 'thinking';
 		syncMicSend();
@@ -2719,9 +2821,13 @@ export function createVoiceDemo(
 				// myTurn for a merged launch turn, so both are handled together here.
 				if (
 					(greetingTurnId !== null && myTurn === greetingTurnId) ||
-					(reportTurnId !== null && myTurn === reportTurnId)
+					(reportTurnId !== null && myTurn === reportTurnId) ||
+					(checkInTurnId !== null && myTurn === checkInTurnId)
 				) {
-					console.warn('Hermes Voice: auto-greet/task-report response failed, continuing silently');
+					console.warn(
+						'Hermes Voice: auto-greet/task-report/check-in response failed, continuing silently'
+					);
+					if (checkInTurnId !== null && myTurn === checkInTurnId) checkInTurnId = null;
 					if (greetingTurnId !== null && myTurn === greetingTurnId) greetingTurnId = null;
 					if (reportTurnId !== null && myTurn === reportTurnId) releaseReportTurn(true);
 					clearThinkTimer();
@@ -2738,10 +2844,24 @@ export function createVoiceDemo(
 				else fail('error.voiceError');
 				return;
 			}
+			case 'input_audio_buffer.timeout_triggered': {
+				// Idle check-in: the provider's idle timer fired. It then commits an empty buffer
+				// and starts a response; remember the announcement so the NEXT response.created
+				// is attributed to the provider even if an app turn (report, launch, typed text)
+				// is in flight meanwhile. The adopt/cancel decision is made there
+				// (classifyResponseCreated). Never a user turn: no userTurnSeq bump, no thinking.
+				if (idleCheckInLive) serverIdlePendingAt = Date.now();
+				return;
+			}
 			case 'input_audio_buffer.speech_started': {
 				// Track regardless of provider/barge-in support — consumeGreeting() relies on
 				// this even when the barge-in early-return below skips everything else.
 				userSpeechActive = true;
+				// The user is back: a fresh stretch of silence may check in again. Only the flags
+				// reset here; the timer itself is re-enabled at speech_stopped (no session.update
+				// mid-utterance). Must stay above the barge-in early return below.
+				idleCheckInCount = 0;
+				idleCheckInSuppressed = false;
 				// OpenAI WebRTC: server interrupt_response cancels the model; we only stop local audio.
 				// xAI: no voice barge-in (echo) — tap interrupts instead.
 				if (!client?.supportsBargeIn || hermesBridgeActive) return;
@@ -2759,6 +2879,9 @@ export function createVoiceDemo(
 			}
 			case 'input_audio_buffer.speech_stopped': {
 				userSpeechActive = false;
+				idleCheckInCount = 0;
+				idleCheckInSuppressed = false;
+				syncIdleCheckIn();
 				// Server VAD saw the user finish speaking — a genuine user turn for the approval
 				// gate, even when it was a barge-in over the assistant (not 'listening').
 				if (talkMode === 'handsfree') userTurnSeq += 1;
@@ -2787,10 +2910,39 @@ export function createVoiceDemo(
 			case 'response.function_call_arguments.delta':
 				return;
 			case 'response.function_call_arguments.done': {
+				// A cancelled server-initiated response must never dispatch a tool call.
+				if (ignoringServerResponse) return;
 				handleFunctionCallDone(event, myTurn);
 				return;
 			}
 			case 'response.created': {
+				// Idle check-in (opt-in): every app-started response is already in 'thinking'
+				// before its response.create goes out, so one arriving while 'listening'/'idle'
+				// was started by the provider's idle timer. See idleCheckIn.ts. With the field
+				// unset `idleCheckInLive` is false and the verdict is always 'app' (no change).
+				ignoringServerResponse = false;
+				const serverIdlePending = isServerIdlePending(serverIdlePendingAt, Date.now());
+				serverIdlePendingAt = null;
+				const verdict = classifyResponseCreated({
+					state,
+					serverIdlePending,
+					idleLive: idleCheckInLive,
+					talkMode,
+					armed: handsfreeArmed,
+					suppressed: idleCheckInSuppressed,
+					greetingTurnId,
+					reportTurnId,
+					hermesBridgeActive,
+					userSpeechActive
+				});
+				if (verdict === 'cancel') {
+					cancelServerResponse();
+					return;
+				}
+				// NOTE: on 'accept', beginServerInitiatedTurn() bumps turnId, so this handler's
+				// local `myTurn` is stale for the rest of the case. Harmless: the only later use
+				// is the report-turn check, and 'accept' requires reportTurnId === null.
+				if (verdict === 'accept') beginServerInitiatedTurn();
 				// Fresh caption turn for each assistant response (incl. post-Hermes).
 				startCaptionTurn();
 				assistantDraft = '';
@@ -2819,6 +2971,7 @@ export function createVoiceDemo(
 				return;
 			}
 			case 'response.output_audio_transcript.delta': {
+				if (ignoringServerResponse) return;
 				if (typeof event.delta !== 'string' || !event.delta) return;
 				// Live-trace bug 2: mark this report turn as having actually said something —
 				// response.done below only confirms (permanently drops the result) when this
@@ -2831,6 +2984,7 @@ export function createVoiceDemo(
 				return;
 			}
 			case 'response.output_audio.delta': {
+				if (ignoringServerResponse) return;
 				if (typeof event.delta !== 'string' || !event.delta) return;
 				// Same reportTurnSpoke marking as the transcript-delta case above — both
 				// providers currently always emit transcript deltas alongside audio deltas, so
@@ -2855,6 +3009,12 @@ export function createVoiceDemo(
 				return;
 			}
 			case 'response.done': {
+				// Tail of a server-initiated response we cancelled: nothing of it was shown.
+				if (ignoringServerResponse) {
+					ignoringServerResponse = false;
+					return;
+				}
+				if (checkInTurnId !== null && myTurn === checkInTurnId) checkInTurnId = null;
 				// Success path for the greeting turn (the 'error' case above handles the
 				// failure path) — clear structurally rather than relying on the next turnId
 				// bump to make a stale value harmless.
@@ -2993,6 +3153,9 @@ export function createVoiceDemo(
 
 			client?.close();
 			client = null;
+			idleCheckInLive = false;
+			ignoringServerResponse = false;
+			serverIdlePendingAt = null;
 
 			if (!tokenFresh()) {
 				token = await mintSession();
@@ -3023,6 +3186,9 @@ export function createVoiceDemo(
 					}
 				},
 				onClose: () => {
+					idleCheckInLive = false;
+					ignoringServerResponse = false;
+					serverIdlePendingAt = null;
 					if (destroyed) return;
 					if (
 						state === 'listening' ||
@@ -3057,20 +3223,30 @@ export function createVoiceDemo(
 					// Model id itself is resolved provider-side (each provider's own client.ts
 					// falls back to its own default transcription model) — this only signals
 					// "on" for a binding that opted in. See VoicePersona.reviewConversationForMemory.
-					inputTranscription: reviewOn || speechInTimeline() ? { model: '' } : null,
+					inputTranscription:
+						reviewOn || speechInTimeline()
+							? {
+									model: '',
+									...(persona.spokenLocale ? { languageHint: persona.spokenLocale } : {})
+								}
+							: null,
 					// VOICE_ASYNC_TASKS kill switch (Part F) — gates which tools this client
 					// registers on session.update (see tools.ts's resolveVoiceTools()).
 					asyncTasksEnabled,
 					// No Hermes backend → no tools at all (see tools.ts's resolveVoiceTools()).
-					hermesEnabled: persona.hermesEnabled
+					hermesEnabled: persona.hermesEnabled,
+					// xAI only (the OpenAI client ignores it): null → no field on the wire.
+					outputSpeed: persona.speechSpeed
 				});
 				try {
 					const instructions = buildHermesVoiceInstructions(
-						getLocale(),
+						instructionLocale(),
 						persona,
 						asyncTasksEnabled
 					);
 					const vad = turnDetectionForMode();
+					// Remember what the provider is actually told (resets on close below).
+					idleCheckInLive = vadHasIdleTimeout(vad);
 					if (rt.usesMediaTracks) {
 						const ctx = await ensureAudio();
 						const mic = await ensureCapture(ctx);
@@ -3279,13 +3455,13 @@ export function createVoiceDemo(
 			if (text || selfGreet) greetingTurnId = myTurn;
 
 			const instructions = selfGreet
-				? buildSelfGreetingInstructions(persona, getLocale())
+				? buildSelfGreetingInstructions(persona, instructionLocale())
 				: buildLaunchResponseInstructions({
 						greetingText: text ?? null,
 						reports: claimed,
 						inFlightCount: inFlightTaskCount,
 						persona,
-						locale: getLocale()
+						locale: instructionLocale()
 					});
 			// Protocol-level tool restriction (live-trace bug 1a) — buildLaunchResponseInstructions
 			// always ends with "Do not call any tools this turn" whenever it fires at all
@@ -3536,8 +3712,15 @@ export function createVoiceDemo(
 				return;
 			}
 
+			// With the idle check-in on, arm BEFORE computing turn detection so the single
+			// session.update below already carries the idle timer (no second update after arming).
+			if (persona.idleCheckInMs !== null && talkMode === 'handsfree') {
+				handsfreeArmed = true;
+				idleCheckInSuppressed = false;
+				idleCheckInCount = 0;
+			}
 			// Ensure session turn_detection matches current mode (reconnect may have raced).
-			client?.setTurnDetection(turnDetectionForMode());
+			applyTurnDetection();
 
 			playback?.interrupt();
 			mic.start();
@@ -3643,7 +3826,11 @@ export function createVoiceDemo(
 				// comment) — not the trigger === 'auto' speakReports() path.
 				reportTurnWasAutoTriggered = false;
 				const riderReports = claimedReports;
-				const instructions = buildTaskReportRiderInstructions(riderReports, persona, getLocale());
+				const instructions = buildTaskReportRiderInstructions(
+					riderReports,
+					persona,
+					instructionLocale()
+				);
 				lastReportTurnAt = Date.now();
 				client.commitAndRespond(instructions ? { instructions } : undefined);
 			} else {
@@ -3778,7 +3965,11 @@ export function createVoiceDemo(
 				reportTurnWasAutoTriggered = false;
 				claimedReports = riderReports;
 				lastReportTurnAt = Date.now();
-				const instructions = buildTaskReportRiderInstructions(riderReports, persona, getLocale());
+				const instructions = buildTaskReportRiderInstructions(
+					riderReports,
+					persona,
+					instructionLocale()
+				);
 				client?.respond(instructions ? { instructions } : undefined);
 			} else {
 				client?.respond();
@@ -3817,6 +4008,10 @@ export function createVoiceDemo(
 	function disarmHandsfree() {
 		fireMemoryReview();
 		handsfreeArmed = false;
+		idleCheckInSuppressed = false;
+		idleCheckInCount = 0;
+		checkInTurnId = null;
+		syncIdleCheckIn();
 		turnId += 1;
 		clearThinkTimer();
 		endHermesBridgeUi();
@@ -3854,6 +4049,10 @@ export function createVoiceDemo(
 		suppressIdleForTool = false;
 		if (talkMode === 'handsfree') {
 			handsfreeArmed = false;
+			idleCheckInSuppressed = false;
+			idleCheckInCount = 0;
+			checkInTurnId = null;
+			syncIdleCheckIn();
 		}
 		// Not in the spec's literal enumeration of release-on-failure call sites, but a real
 		// abandonment path: a report turn can be in the 'speaking' state (response.done
@@ -3944,15 +4143,17 @@ export function createVoiceDemo(
 		talkMode = mode;
 		writeStoredTalkMode(mode);
 
+		idleCheckInSuppressed = false;
+		idleCheckInCount = 0;
 		if (client?.open) {
-			client.setTurnDetection(turnDetectionForMode(mode));
+			applyTurnDetection(mode);
 		}
 	}
 
 	function refreshInstructions() {
 		if (!client?.open) return;
 		client.updateInstructions(
-			buildHermesVoiceInstructions(getLocale(), persona, asyncTasksEnabled)
+			buildHermesVoiceInstructions(instructionLocale(), persona, asyncTasksEnabled)
 		);
 	}
 

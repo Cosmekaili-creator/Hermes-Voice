@@ -23,6 +23,13 @@ export type Binding = {
 	enabled: boolean;
 	createdAt: string;
 	updatedAt: string;
+	/**
+	 * Optional per-binding xAI API key (file-only, server-side only). When set, this binding's
+	 * realtime sessions are minted with it instead of the shared `XAI_API_KEY`, so usage bills
+	 * to that key. Deliberately NOT part of VoicePersona: it must never reach hooks/locals,
+	 * page data or the browser, and no HTTP route ever writes it.
+	 */
+	xaiApiKey?: string;
 } & VoicePersona;
 
 export type BindingsFile = {
@@ -42,6 +49,10 @@ export type RedactedBinding = {
 	hermesApiKeyHint: string;
 	hermesSessionKeySet: boolean;
 	hermesSessionKeyHint: string;
+	xaiApiKeySet: boolean;
+	xaiApiKeyHint: string;
+	/** Only meaningful when `xaiApiKeySet`: false means the stored value has an unusable shape. */
+	xaiApiKeyValid: boolean;
 	createdAt: string;
 	updatedAt: string;
 } & VoicePersona;
@@ -84,20 +95,31 @@ export function redactBinding(b: Binding): RedactedBinding {
 		hermesApiKeyHint: b.hermesApiKey ? hintLast4(b.hermesApiKey) : '',
 		hermesSessionKeySet: Boolean(b.hermesSessionKey),
 		hermesSessionKeyHint: b.hermesSessionKey ? hintLast4(b.hermesSessionKey) : '',
+		xaiApiKeySet: Boolean(b.xaiApiKey),
+		xaiApiKeyHint: b.xaiApiKey ? hintLast4(b.xaiApiKey) : '',
+		xaiApiKeyValid: bindingXaiKey(b).kind !== 'invalid',
 		createdAt: b.createdAt,
 		updatedAt: b.updatedAt,
 		// Persona fields are not secret — pass through verbatim.
-		assistantName: b.assistantName,
-		addressName: b.addressName,
-		formalAddress: b.formalAddress,
-		patientSilence: b.patientSilence,
-		autoGreet: b.autoGreet,
-		handsFreeSilenceMs: b.handsFreeSilenceMs,
-		defaultTalkMode: b.defaultTalkMode,
-		reviewConversationForMemory: b.reviewConversationForMemory,
-		voiceId: b.voiceId,
-		hermesEnabled: b.hermesEnabled
+		...personaFromBinding(b)
 	};
+}
+
+export type BindingXaiKey = { kind: 'global' } | { kind: 'own'; key: string } | { kind: 'invalid' };
+
+/**
+ * How this binding's xAI realtime session is to be minted. `global` = no own key (use the
+ * process-wide `XAI_API_KEY`); `own` = a plausibly-shaped key (16-512 printable ASCII, no
+ * whitespace); `invalid` = a key is present but unusable. `invalid` must FAIL the mint rather
+ * than fall back to the shared key, or a typo would silently move billing to the owner.
+ */
+export function bindingXaiKey(b: Pick<Binding, 'xaiApiKey'>): BindingXaiKey {
+	const raw = b.xaiApiKey;
+	if (raw === undefined || raw === '') return { kind: 'global' };
+	if (raw.length >= 16 && raw.length <= 512 && /^[\x21-\x7E]+$/.test(raw)) {
+		return { kind: 'own', key: raw };
+	}
+	return { kind: 'invalid' };
 }
 
 /** True when this binding runs voice-only (no Hermes Agent backend). Server-side gate. */
@@ -117,7 +139,11 @@ export function personaFromBinding(b: Binding): VoicePersona {
 		defaultTalkMode: b.defaultTalkMode,
 		reviewConversationForMemory: b.reviewConversationForMemory,
 		voiceId: b.voiceId,
-		hermesEnabled: b.hermesEnabled
+		hermesEnabled: b.hermesEnabled,
+		customInstructions: b.customInstructions,
+		idleCheckInMs: b.idleCheckInMs,
+		speechSpeed: b.speechSpeed,
+		spokenLocale: b.spokenLocale
 	};
 }
 
@@ -139,6 +165,10 @@ function normalizeBinding(raw: unknown): Binding | null {
 	const updatedAt = typeof o.updatedAt === 'string' ? o.updatedAt : createdAt;
 	// Persona first: `hermesEnabled: false` makes the Hermes base/key optional (stored as '').
 	const persona = normalizePersona(o);
+	// Raw (not shape-validated) so a mistyped key survives the next owner write; bindingXaiKey()
+	// rejects it at use. Dropping it here would silently switch that user to the shared key.
+	const xaiApiKey =
+		typeof o.xaiApiKey === 'string' && o.xaiApiKey.trim() ? o.xaiApiKey.trim().slice(0, 1024) : '';
 	if (!id || !label || !role || !voiceKey) return null;
 	if (persona.hermesEnabled && (!hermesApiBase || !hermesApiKey)) return null;
 	return {
@@ -152,6 +182,7 @@ function normalizeBinding(raw: unknown): Binding | null {
 		enabled,
 		createdAt,
 		updatedAt,
+		...(xaiApiKey ? { xaiApiKey } : {}),
 		// Persona fields are optional in the JSON row — absent fields normalize to
 		// DEFAULT_PERSONA, reproducing today's exact behavior for every existing binding.
 		// This MUST stay wired in: the owner PATCH route (`{ ...current, ...updates }`)

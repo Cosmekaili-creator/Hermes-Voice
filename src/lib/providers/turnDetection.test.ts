@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_HANDS_FREE_SILENCE_MS, MIN_HANDS_FREE_SILENCE_MS } from '$lib/persona/types';
+import {
+	MAX_HANDS_FREE_SILENCE_MS,
+	MAX_IDLE_CHECKIN_MS,
+	MIN_HANDS_FREE_SILENCE_MS,
+	MIN_IDLE_CHECKIN_MS
+} from '$lib/persona/types';
 import {
 	handsFreeTurnDetectionFor,
 	OPENAI_HANDS_FREE_TURN_DETECTION,
@@ -58,5 +63,52 @@ describe('handsFreeTurnDetectionFor', () => {
 		expect(handsFreeTurnDetectionFor('openai', { silenceMs: 4500 })).toBe(
 			OPENAI_HANDS_FREE_TURN_DETECTION
 		);
+	});
+
+	describe('idleTimeoutMs', () => {
+		it('xAI: absent, undefined and null all keep the frozen const BY REFERENCE', () => {
+			expect(handsFreeTurnDetectionFor('xai', {})).toBe(XAI_HANDS_FREE_TURN_DETECTION);
+			expect(handsFreeTurnDetectionFor('xai', { idleTimeoutMs: undefined })).toBe(
+				XAI_HANDS_FREE_TURN_DETECTION
+			);
+			expect(handsFreeTurnDetectionFor('xai', { idleTimeoutMs: null })).toBe(
+				XAI_HANDS_FREE_TURN_DETECTION
+			);
+		});
+
+		it('xAI: adds idle_timeout_ms without touching the frozen const', () => {
+			const before = { ...XAI_HANDS_FREE_TURN_DETECTION };
+			const r = handsFreeTurnDetectionFor('xai', { idleTimeoutMs: 30_000 });
+			expect(r).toEqual({ type: 'server_vad', silence_duration_ms: 1200, idle_timeout_ms: 30_000 });
+			expect(r).not.toBe(XAI_HANDS_FREE_TURN_DETECTION);
+			expect(XAI_HANDS_FREE_TURN_DETECTION).toEqual(before);
+			expect('idle_timeout_ms' in XAI_HANDS_FREE_TURN_DETECTION).toBe(false);
+		});
+
+		it('xAI: clamps to the persona bounds and rounds', () => {
+			expect(handsFreeTurnDetectionFor('xai', { idleTimeoutMs: 1 })).toMatchObject({
+				idle_timeout_ms: MIN_IDLE_CHECKIN_MS
+			});
+			expect(handsFreeTurnDetectionFor('xai', { idleTimeoutMs: 9e9 })).toMatchObject({
+				idle_timeout_ms: MAX_IDLE_CHECKIN_MS
+			});
+			expect(handsFreeTurnDetectionFor('xai', { idleTimeoutMs: 20_000.6 })).toMatchObject({
+				idle_timeout_ms: 20_001
+			});
+		});
+
+		it('xAI: combines with a silence override', () => {
+			expect(handsFreeTurnDetectionFor('xai', { silenceMs: 4500, idleTimeoutMs: 40_000 })).toEqual({
+				type: 'server_vad',
+				silence_duration_ms: 4500,
+				idle_timeout_ms: 40_000
+			});
+		});
+
+		it('OpenAI: ignores it and returns the frozen const BY REFERENCE', () => {
+			expect(handsFreeTurnDetectionFor('openai', { idleTimeoutMs: 30_000 })).toBe(
+				OPENAI_HANDS_FREE_TURN_DETECTION
+			);
+		});
 	});
 });
