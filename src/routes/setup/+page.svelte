@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { page } from '$app/state';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { getLocale, t, type Locale } from '#lib/i18n/index.ts';
@@ -17,7 +17,7 @@
 	const unlocked = $derived(data.unlocked || unlockedLocal);
 
 	// Strip ?token= from the address bar after unlock (cosmetic; cookie carries session).
-	// replaceState must not run before the router is initialized (see routes/+page.svelte).
+	// The shallow goto() must not run before the router is initialized (see routes/+page.svelte).
 	let routerReady = $state(false);
 
 	afterNavigate(({ shallow, type }) => {
@@ -29,9 +29,11 @@
 		if (!browser || !routerReady) return;
 		if (!unlocked && !data.justUnlocked) return;
 		if (!page.url.searchParams.has('token')) return;
-		const clean = new URL(page.url);
+		const clean = new URL(page.url.href);
 		clean.searchParams.delete('token');
-		goto(clean.pathname + clean.search + clean.hash, { shallow: true, replace: true });
+		void goto(clean.pathname + clean.search + clean.hash, { shallow: true, replace: true }).catch(
+			() => {}
+		);
 	});
 
 	async function unlock() {

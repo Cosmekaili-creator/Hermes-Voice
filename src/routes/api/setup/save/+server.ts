@@ -1,4 +1,3 @@
-import { env } from '$env/dynamic/private';
 import { json, type RequestHandler } from '@sveltejs/kit';
 import {
 	applyEnvUpdatesInProcess,
@@ -32,8 +31,8 @@ function strField(body: unknown, key: string): string | null {
 }
 
 function existing(key: string): string {
-	// Prefer process.env (may be updated after prior save) over $env snapshot.
-	return process.env[key]?.trim() || env[key]?.trim() || '';
+	// process.env is the live source (updated after a prior save).
+	return process.env[key]?.trim() || '';
 }
 
 function parseProvider(raw: string | null, fallback: string): 'xai' | 'openai' {

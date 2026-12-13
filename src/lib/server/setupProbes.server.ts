@@ -1,4 +1,3 @@
-import { env } from '$env/dynamic/private';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { probeMint as probeOpenAIMint } from '#lib/providers/openai/mint.server.ts';
@@ -88,9 +87,7 @@ export async function configuredHermesTargets(): Promise<Set<string>> {
 		const key = raw ? parseHermesTargetEntry(raw) : null;
 		if (key) targets.add(key);
 	};
-	add(
-		nonEmpty(process.env.HERMES_API_BASE) ?? nonEmpty(env.HERMES_API_BASE) ?? defaultHermesBase()
-	);
+	add(nonEmpty(process.env.HERMES_API_BASE) ?? defaultHermesBase());
 	if (isMultiUserMode()) {
 		for (const user of (await readBindings()).users) add(user.hermesApiBase);
 	}
@@ -172,8 +169,7 @@ export async function probeHermes(opts: {
 	hermesApiKey?: string | null;
 }): Promise<ProbeResult> {
 	// Unset means the app-wide default (same as syntheticEnvBinding / the wizard).
-	const storedBase =
-		nonEmpty(process.env.HERMES_API_BASE) ?? nonEmpty(env.HERMES_API_BASE) ?? defaultHermesBase();
+	const storedBase = nonEmpty(process.env.HERMES_API_BASE) ?? defaultHermesBase();
 	const requestedBase = nonEmpty(opts.hermesApiBase) ?? storedBase;
 	const target = await resolveHermesFetchTarget(requestedBase);
 	if (!target.ok) {
@@ -183,7 +179,7 @@ export async function probeHermes(opts: {
 	if (!key) {
 		// The stored env key may only be sent to the stored env base — never to a
 		// caller-supplied URL (credential exfiltration via a "Test" button).
-		const storedKey = nonEmpty(process.env.HERMES_API_KEY) ?? nonEmpty(env.HERMES_API_KEY);
+		const storedKey = nonEmpty(process.env.HERMES_API_KEY);
 		if (storedKey && !sameHermesBase(requestedBase, storedBase)) {
 			return { ok: false, code: 'hermes_key_required' };
 		}

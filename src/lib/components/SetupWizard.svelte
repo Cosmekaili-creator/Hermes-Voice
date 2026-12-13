@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { getLocale, t, type Locale, type MessageKey } from '#lib/i18n/index.ts';

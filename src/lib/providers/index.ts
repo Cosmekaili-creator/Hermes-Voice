@@ -1,6 +1,6 @@
 /**
  * Client-safe provider barrel.
- * Never import `$env/dynamic/private` here — use `active.server.ts` for VOICE_PROVIDER.
+ * Never read server settings from the environment here — use `active.server.ts` for VOICE_PROVIDER.
  */
 
 export type {

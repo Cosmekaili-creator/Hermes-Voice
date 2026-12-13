@@ -1,4 +1,3 @@
-import { env } from '$env/dynamic/private';
 import { error, type Cookies, type RequestEvent } from '@sveltejs/kit';
 import { createHmac } from 'node:crypto';
 import {
@@ -19,9 +18,8 @@ export const SETUP_COOKIE_DEV = 'hv_setup';
 export type SetupMode = 'bootstrap' | 'ops_locked' | 'complete';
 
 /**
- * `$env/dynamic/private` is a filtered snapshot at Server.init under adapter-node.
  * After bootstrap save we must hard-lock without waiting for restart — these flags
- * take precedence over the snapshot / process.env for setup-mode decisions.
+ * take precedence over process.env for setup-mode decisions.
  */
 let runtimeComplete = false;
 let runtimeSetupTokenRevoked = false;
@@ -37,10 +35,7 @@ function cookieName(secure: boolean): string {
 }
 
 function readEnvTrimmed(key: string): string | null {
-	const fromProcess = process.env[key]?.trim();
-	if (fromProcess) return fromProcess;
-	const fromSnapshot = env[key]?.trim();
-	return fromSnapshot || null;
+	return process.env[key]?.trim() || null;
 }
 
 /** Effective SETUP_TOKEN for auth — null after bootstrap revoke or when complete. */

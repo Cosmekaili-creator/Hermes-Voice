@@ -28,7 +28,7 @@ export type TaskRecord = {
 	status: TaskStatus;
 	outcome: TaskOutcome; // set once terminal; PRESERVED through reporting/reported
 	result?: string; // present only between terminal and confirm — dropped on ack
-	cards?: ResultCard[]; // display-only result cards (see $lib/cards) — dropped with result
+	cards?: ResultCard[]; // display-only result cards (see #lib/cards) — dropped with result
 	failureCode?: TaskFailureCode;
 	runAttempts: number; // crash-resume counter, cap MAX_RUN_ATTEMPTS
 	attempts: number; // SPOKEN-report attempts, cap MAX_REPORT_ATTEMPTS

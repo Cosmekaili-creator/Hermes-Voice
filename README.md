@@ -52,7 +52,7 @@ Commercial use requires a separate license from the author.
 
 ## Requirements
 
-- Node.js 20+ (24 recommended)
+- Node.js 22.17+ (24 recommended)
 - An [xAI](https://x.ai/) API key with realtime / voice access (default), **or** an [OpenAI](https://openai.com/) API key when `VOICE_PROVIDER=openai`
 - A running [Hermes Agent](https://github.com/NousResearch/hermes-agent) with its OpenAI-compatible API enabled (typically `http://127.0.0.1:8642`)
 - HTTPS in production (browser mic + secure cookies)

@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { DEFAULT_ASSISTANT_NAME } from '#lib/persona/types.ts';
 import { catalog } from './catalog';
 import { LOCALE_STORAGE_KEY, localeCookieValue, localeFromAcceptLanguage } from './resolve';

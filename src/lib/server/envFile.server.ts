@@ -1,10 +1,9 @@
-import { env } from '$env/dynamic/private';
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 /** Must match systemd EnvironmentFile= path (default: cwd/.env). */
 export function resolveEnvFilePath(): string {
-	const fromEnv = env.ENV_FILE?.trim() || process.env.ENV_FILE?.trim();
+	const fromEnv = process.env.ENV_FILE?.trim();
 	if (fromEnv) return path.resolve(fromEnv);
 	return path.join(process.cwd(), '.env');
 }

@@ -98,6 +98,35 @@ test.describe('lounge', () => {
 		expect(height).toBeGreaterThanOrEqual(44);
 	});
 
+	test('?k= is stripped from the address bar once, with no CSP violations, and owner links keep their hrefs', async ({
+		page
+	}) => {
+		const messages: string[] = [];
+		page.on('console', (msg) => messages.push(msg.text()));
+		page.on('pageerror', (err) => messages.push(String(err)));
+		let documentRequests = 0;
+		page.on('request', (req) => {
+			if (req.isNavigationRequest()) documentRequests++;
+		});
+
+		await page.goto('/?k=ci-test-key');
+		await expect(page.locator('.orb')).toBeVisible();
+		await expect.poll(() => new URL(page.url()).searchParams.has('k')).toBe(false);
+		expect(new URL(page.url()).pathname).toBe('/');
+		// Shallow, in-place rewrite: no second document navigation (the PWA cookie must survive).
+		expect(documentRequests).toBe(1);
+
+		// The owner links resolve to the same absolute paths as before the SvelteKit 3 upgrade.
+		await page.locator('.control-handle').click();
+		await page.locator('.settings-gear').click();
+		const nav = page.locator('dialog.settings-modal .nav a.link');
+		await expect(nav).toHaveCount(2);
+		await expect(nav.nth(0)).toHaveAttribute('href', '/owner/users');
+		await expect(nav.nth(1)).toHaveAttribute('href', '/owner/health');
+
+		expect(messages.filter((m) => m.includes('Refused to'))).toEqual([]);
+	});
+
 	test('mic primer does not reappear after dismissal in the same context', async ({ page }) => {
 		await page.goto('/?k=ci-test-key');
 		await page.getByRole('button', { name: 'Got it' }).click();
