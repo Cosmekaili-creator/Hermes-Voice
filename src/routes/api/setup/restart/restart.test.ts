@@ -142,11 +142,11 @@ describe('POST /api/setup/restart', () => {
 					},
 					{
 						id: randomUUID(),
-						label: 'Roland',
+						label: 'Second user',
 						role: 'user',
-						voiceKey: 'roland-key',
+						voiceKey: 'second-key',
 						hermesApiBase: 'http://127.0.0.1:8643',
-						hermesApiKey: 'roland-hermes-key',
+						hermesApiKey: 'second-hermes-key',
 						hermesSessionKey: 'agent:main:voice',
 						enabled: true,
 						createdAt: now,
@@ -163,7 +163,7 @@ describe('POST /api/setup/restart', () => {
 			process.env.SETUP_COMPLETE = '1';
 			process.env.ALLOW_SELF_RESTART = '1';
 
-			const status = await callAndGetStatus(makeEvent({ body: { k: 'roland-key' } }));
+			const status = await callAndGetStatus(makeEvent({ body: { k: 'second-key' } }));
 			expect(status).toBe(403);
 			expect(scheduleSelfRestart).not.toHaveBeenCalled();
 		} finally {
