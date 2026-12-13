@@ -11,6 +11,7 @@
 		voiceState,
 		statusLabel,
 		readyCount,
+		glanceEnabled = true,
 		onToggleTalk,
 		onSpeakReady,
 		onExit
@@ -19,6 +20,8 @@
 		voiceState: VoiceDemoState;
 		statusLabel: string;
 		readyCount: number;
+		/** false (binding without a Hermes backend): no /api/glance, clock + date only. */
+		glanceEnabled?: boolean;
 		onToggleTalk: () => void;
 		onSpeakReady: () => void;
 		onExit: () => void;
@@ -63,10 +66,12 @@
 	}
 
 	const clock = setInterval(() => (now = new Date()), 15_000);
-	const refresher = setInterval(() => void loadGlance(), GLANCE_REFRESH_MS);
+	const refresher = setInterval(() => {
+		if (glanceEnabled) void loadGlance();
+	}, GLANCE_REFRESH_MS);
 
 	onMount(() => {
-		void loadGlance();
+		if (glanceEnabled) void loadGlance();
 		void tick().then(() => rootEl?.focus());
 		// Best effort — not every browser/PWA context allows it, and that's fine.
 		document.documentElement.requestFullscreen?.().catch(() => {});
@@ -104,32 +109,34 @@
 		<p class="ambient__time">{timeText}</p>
 		<p class="ambient__date">{dateText}</p>
 		<div class="ambient__tiles">
-			<div class="tile">
-				<span class="tile__label">{t('ambient.next')}</span>
-				<span class="tile__value">
-					{#if glanceState === 'loading'}
-						…
-					{:else if glanceState === 'unavailable'}
-						{t('ambient.unavailable')}
-					{:else if glance?.nextEvent}
-						{glance.nextEvent.title}{glance.nextEvent.when ? ` · ${glance.nextEvent.when}` : ''}
-					{:else}
-						{t('ambient.nothingNext')}
-					{/if}
-				</span>
-			</div>
-			<div class="tile">
-				<span class="tile__label">{t('ambient.inbox')}</span>
-				<span class="tile__value">
-					{#if glanceState === 'ok' && glance?.unread !== null && glance?.unread !== undefined}
-						{glance.unread} {t('ambient.unread')}
-					{:else if glanceState === 'loading'}
-						…
-					{:else}
-						—
-					{/if}
-				</span>
-			</div>
+			{#if glanceEnabled}
+				<div class="tile">
+					<span class="tile__label">{t('ambient.next')}</span>
+					<span class="tile__value">
+						{#if glanceState === 'loading'}
+							…
+						{:else if glanceState === 'unavailable'}
+							{t('ambient.unavailable')}
+						{:else if glance?.nextEvent}
+							{glance.nextEvent.title}{glance.nextEvent.when ? ` · ${glance.nextEvent.when}` : ''}
+						{:else}
+							{t('ambient.nothingNext')}
+						{/if}
+					</span>
+				</div>
+				<div class="tile">
+					<span class="tile__label">{t('ambient.inbox')}</span>
+					<span class="tile__value">
+						{#if glanceState === 'ok' && glance?.unread !== null && glance?.unread !== undefined}
+							{glance.unread} {t('ambient.unread')}
+						{:else if glanceState === 'loading'}
+							…
+						{:else}
+							—
+						{/if}
+					</span>
+				</div>
+			{/if}
 			{#if readyCount > 0}
 				<button type="button" class="tile tile--ready" onclick={onSpeakReady}>
 					<span class="tile__label">{t('ambient.tasks')} · {readyCount}</span>

@@ -3,7 +3,7 @@ import { looksLikeSideEffect } from '$lib/voice/approvals';
 import { safeEqualStr } from '$lib/server/cryptoEqual.server';
 import { readEnvTrimmed } from '$lib/server/runtimeEnv.server';
 import { sessionSecret } from '$lib/server/sessionSecret.server';
-import type { Binding } from '$lib/server/bindings.server';
+import { hermesOff, type Binding } from '$lib/server/bindings.server';
 
 /**
  * Server-side backstop for action approvals. The Lounge already asks the human before it
@@ -46,6 +46,15 @@ export function needsServerApproval(
 	modelFlag: boolean
 ): boolean {
 	return approvalsMandatoryFor(binding) && (modelFlag || looksLikeSideEffect(request));
+}
+
+/**
+ * Bindings with `hermesEnabled: false` register no tools at all (see resolveVoiceTools), so
+ * the two tool routes have no legitimate caller for them — refuse outright. Returns the
+ * response payload to send with a 403, or null when the binding may use tools.
+ */
+export function hermesToolsBlock(binding: Binding): { ok: false; code: 'hermes_disabled' } | null {
+	return hermesOff(binding) ? { ok: false, code: 'hermes_disabled' } : null;
 }
 
 function sha256Hex(value: string): string {

@@ -156,6 +156,7 @@ export const en = {
 	'health.xai': 'xAI mint',
 	'health.openai': 'OpenAI mint',
 	'health.hermes': 'Hermes',
+	'health.hermesNotUsed': 'Not used',
 	'health.mic': 'Microphone',
 	'health.ok': 'OK',
 	'health.fail': 'Fail',

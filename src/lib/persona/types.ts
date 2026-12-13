@@ -27,6 +27,14 @@ export type VoicePersona = {
 	 * `src/lib/providers/active.server.ts`'s `resolveSessionConfig()`.
 	 */
 	voiceId: string | null;
+	/**
+	 * Whether this binding has a Hermes Agent backend (file-only; never settable via
+	 * `/owner/users` or any other HTTP mutator — a deployer sets it by hand-editing
+	 * `data/bindings.json`). Default true. When false the binding is voice-only: no realtime
+	 * tools, no delegation/tasks/glance/greeting prefetch, the model greets itself, and the
+	 * Hermes base/key fields of the row are optional.
+	 */
+	hermesEnabled: boolean;
 };
 
 export const DEFAULT_ASSISTANT_NAME = 'Hermes';
@@ -40,7 +48,8 @@ export const DEFAULT_PERSONA: VoicePersona = {
 	handsFreeSilenceMs: 1200,
 	defaultTalkMode: null,
 	reviewConversationForMemory: false,
-	voiceId: null
+	voiceId: null,
+	hermesEnabled: true
 };
 
 export const MIN_HANDS_FREE_SILENCE_MS = 400;
@@ -111,7 +120,8 @@ export function normalizePersona(raw: unknown): VoicePersona {
 			o.reviewConversationForMemory,
 			DEFAULT_PERSONA.reviewConversationForMemory
 		),
-		voiceId: normalizeVoiceId(o.voiceId)
+		voiceId: normalizeVoiceId(o.voiceId),
+		hermesEnabled: normalizeBool(o.hermesEnabled, DEFAULT_PERSONA.hermesEnabled)
 	};
 }
 
@@ -168,6 +178,9 @@ export function mergePersonaPatch(current: VoicePersona, body: unknown): VoicePe
 		reviewConversationForMemory: has('reviewConversationForMemory')
 			? normalizeBool(o.reviewConversationForMemory, current.reviewConversationForMemory)
 			: current.reviewConversationForMemory,
-		voiceId: has('voiceId') ? normalizeVoiceIdPatch(o.voiceId, current.voiceId) : current.voiceId
+		voiceId: has('voiceId') ? normalizeVoiceIdPatch(o.voiceId, current.voiceId) : current.voiceId,
+		hermesEnabled: has('hermesEnabled')
+			? normalizeBool(o.hermesEnabled, current.hermesEnabled)
+			: current.hermesEnabled
 	};
 }

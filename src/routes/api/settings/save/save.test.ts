@@ -328,6 +328,33 @@ describe('POST /api/settings/save — multi-user owner-binding sync', () => {
 		expect(owner?.updatedAt).not.toBe(initialOwnerUpdatedAt);
 	});
 
+	it('owner sync keeps hermesEnabled:false on the owner row', async () => {
+		const file = JSON.parse(await readFile(bindingsFile, 'utf8')) as {
+			version: number;
+			users: Array<Record<string, unknown>>;
+		};
+		file.users[0]!.hermesEnabled = false;
+		await writeFile(bindingsFile, JSON.stringify(file), 'utf8');
+
+		const res = await POST(
+			makeEvent({
+				body: {
+					k: OWNER_VOICE_KEY,
+					section: 'hermes',
+					fields: { HERMES_API_BASE: 'http://127.0.0.1:9999', HERMES_API_KEY: 'rotated-key' }
+				}
+			})
+		);
+		expect(res.status).toBe(200);
+
+		const after = JSON.parse(await readFile(bindingsFile, 'utf8')) as {
+			users: Array<{ id: string; hermesEnabled: boolean; hermesApiBase: string }>;
+		};
+		const owner = after.users.find((u) => u.id === ownerId);
+		expect(owner?.hermesEnabled).toBe(false);
+		expect(owner?.hermesApiBase).toBe('http://127.0.0.1:9999');
+	});
+
 	it('multi-user: moving the owner base without a key is refused against the OWNER ROW base', async () => {
 		const beforeBindings = await readFile(bindingsFile, 'utf8');
 		const res = await POST(

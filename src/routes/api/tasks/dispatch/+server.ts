@@ -1,6 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
-import { checkApproval } from '$lib/server/approvalGate.server';
+import { checkApproval, hermesToolsBlock } from '$lib/server/approvalGate.server';
 import { requireVoiceKey } from '$lib/server/auth';
 import { MAX_HERMES_REQUEST_CHARS } from '$lib/server/hermes';
 import { assertSameOrigin } from '$lib/server/origin.server';
@@ -96,6 +96,9 @@ export const POST: RequestHandler = async (event) => {
 	const body = await event.request.json().catch(() => ({}));
 	const binding = await requireVoiceKey(event, body);
 	enforceRateLimit(event, 'tasks', RATE.tasks.limit, RATE.tasks.windowMs, binding.id);
+
+	const noTools = hermesToolsBlock(binding);
+	if (noTools) return json(noTools, { status: 403 });
 
 	if (!isAsyncTasksEnabled()) {
 		return json({ ok: false, code: 'feature_disabled' }, { status: 503 });

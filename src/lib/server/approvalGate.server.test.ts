@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_PERSONA } from '$lib/persona/types';
 import {
 	APPROVAL_TOKEN_TTL_MS,
 	approvalPolicy,
 	approvalsMandatoryFor,
 	checkApproval,
+	hermesToolsBlock,
 	MAX_USED_NONCES,
 	mintApprovalToken,
 	needsServerApproval,
@@ -139,5 +141,34 @@ describe('checkApproval', () => {
 		if (res.ok) throw new Error('expected 409');
 		expect(res.payload.code).toBe('approval_required');
 		expect(res.payload.approval?.token).not.toBe(stale.token);
+	});
+});
+
+describe('hermesToolsBlock', () => {
+	const row = (over: Record<string, unknown>) =>
+		({
+			id: 'b',
+			label: 'b',
+			role: 'user',
+			voiceKey: 'k',
+			hermesApiBase: '',
+			hermesApiKey: '',
+			hermesSessionKey: 's',
+			enabled: true,
+			createdAt: '',
+			updatedAt: '',
+			...DEFAULT_PERSONA,
+			...over
+		}) as never;
+
+	it('binding with Hermes: no block', () => {
+		expect(hermesToolsBlock(row({}))).toBeNull();
+	});
+
+	it('binding without Hermes: hermes_disabled', () => {
+		expect(hermesToolsBlock(row({ hermesEnabled: false }))).toEqual({
+			ok: false,
+			code: 'hermes_disabled'
+		});
 	});
 });

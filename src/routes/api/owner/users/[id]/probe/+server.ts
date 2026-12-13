@@ -1,6 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { requireOwner } from '$lib/server/auth';
-import { ensureBindingsImported, isMultiUserMode } from '$lib/server/bindings.server';
+import { ensureBindingsImported, hermesOff, isMultiUserMode } from '$lib/server/bindings.server';
 import { assertSameOrigin } from '$lib/server/origin.server';
 import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
 import { probeHermes, sameHermesBase, validateHermesApiBase } from '$lib/server/setupProbes.server';
@@ -22,6 +22,11 @@ export const POST: RequestHandler = async (event) => {
 	const user = imported.file.users.find((u) => u.id === id);
 	if (!user) {
 		return json({ ok: false, code: 'not_found' }, { status: 404 });
+	}
+
+	// Probing a binding that runs without Hermes is meaningless (and its base/key may be empty).
+	if (hermesOff(user)) {
+		return json({ ok: false, code: 'hermes_disabled' }, { status: 400 });
 	}
 
 	const body = await event.request.json().catch(() => ({}));

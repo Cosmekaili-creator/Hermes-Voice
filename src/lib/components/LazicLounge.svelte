@@ -665,6 +665,7 @@
 		{isOwner}
 		{confirmActions}
 		confirmActionsLocked={approvalsMandatory}
+		hermesEnabled={persona.hermesEnabled}
 		{speechInTimeline}
 		onClose={() => (controlOpen = false)}
 		onTalkMode={(m) => demo.setTalkMode(m)}
@@ -686,6 +687,7 @@
 			voiceState={demo.state}
 			statusLabel={demo.statusLabel}
 			readyCount={demo.pendingReportCount}
+			glanceEnabled={persona.hermesEnabled}
 			onToggleTalk={() => demo.toggle()}
 			onSpeakReady={() => demo.speakPendingReports()}
 			onExit={() => (ambientOpen = false)}

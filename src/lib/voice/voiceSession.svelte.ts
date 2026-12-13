@@ -19,6 +19,7 @@ import { formatHermesToolActivity, truncateSnippet } from './captionTruncate';
 import {
 	buildHermesVoiceInstructions,
 	buildLaunchResponseInstructions,
+	buildSelfGreetingInstructions,
 	buildTaskReportResponseInstructions,
 	buildTaskReportRiderInstructions
 } from './instructions';
@@ -153,6 +154,9 @@ const DISPATCH_UI_TIMEOUT_MS = 10_000;
 /** Client-side ceiling on the dispatch POST itself — must exceed the server's 5s hard cap
  * (DISPATCH_WAIT_MS_MAX) with margin. */
 const DISPATCH_CLIENT_TIMEOUT_MS = 9000;
+
+/** Tool routes refuse bindings without a Hermes backend (no tools are registered there). */
+const NO_TOOLS_OUTPUT = 'Not available in this conversation.';
 /** How often to re-check shouldAutoReportNow() during pure silence (no task-bus event, no
  * turn boundary) — without this, the relaxed pause/streak gate in taskReports.ts only ever
  * gets evaluated at the two pre-existing event-driven moments (a task completing, or a turn
@@ -434,7 +438,10 @@ export function createVoiceDemo(
 	 * Construction itself is gated on the flag — a binding that hasn't opted in allocates
 	 * nothing and every `transcript?.` call below is a guaranteed no-op.
 	 */
-	const transcript = persona.reviewConversationForMemory ? createTranscriptLog() : null;
+	// A binding without a Hermes backend has nowhere to send the transcript, so the review
+	// (and its transcript capture) is off regardless of the flag.
+	const reviewOn = persona.reviewConversationForMemory && persona.hermesEnabled;
+	const transcript = reviewOn ? createTranscriptLog() : null;
 	/** Auto-greet: resolves to the opening line text, or null on any failure — never rejects. */
 	let greetingPrefetch: Promise<string | null> | null = null;
 	/** Turn ID of the greeting-triggered response.create, if one is in flight — see the
@@ -1494,7 +1501,8 @@ export function createVoiceDemo(
 					})
 				});
 			let res = await post(opts?.approvalToken);
-			if (res.status === 409) {
+			const toolsBlocked = res.status === 403 && (await isToolsBlocked(res));
+			if (!toolsBlocked && res.status === 409) {
 				// Server-side approval backstop (answered as JSON before any stream starts).
 				const conflict = await readApprovalConflict(res);
 				if (conflict?.code === 'approval_required' && conflict.token) {
@@ -1516,7 +1524,9 @@ export function createVoiceDemo(
 					}
 				}
 			}
-			if (res.status === 409) {
+			if (toolsBlocked) {
+				output = NO_TOOLS_OUTPUT;
+			} else if (res.status === 409) {
 				output =
 					'The server did not accept the approval — it was NOT done. Tell the user it did not go through.';
 			} else if (!res.ok) {
@@ -1715,6 +1725,10 @@ export function createVoiceDemo(
 				}),
 				signal: AbortSignal.timeout(DISPATCH_CLIENT_TIMEOUT_MS)
 			});
+			if (res.status === 403 && (await isToolsBlocked(res))) {
+				await completeToolCall(callId, NO_TOOLS_OUTPUT, myTurn);
+				return;
+			}
 			if (res.status === 409) {
 				// Server-side approval backstop: it wants the human's go-ahead even though the
 				// on-screen gate did not fire (toggle off, or the brief slipped past the
@@ -2188,7 +2202,13 @@ export function createVoiceDemo(
 
 	// --- Action approvals ----------------------------------------------------------------
 
-	/** Parse a 409 from the server-side approval backstop (clones, so `res` stays readable). */
+	/** 403 from a tool route because this binding has no Hermes backend (no tools). */
+	async function isToolsBlocked(res: Response): Promise<boolean> {
+		return (await readApprovalConflict(res))?.code === 'hermes_disabled';
+	}
+
+	/** Parse the `{ code, approval? }` JSON of a 409 / 403 from the tool routes (clones, so
+	 * `res` stays readable). */
 	async function readApprovalConflict(
 		res: Response
 	): Promise<{ code: string; token?: string } | null> {
@@ -2458,7 +2478,8 @@ export function createVoiceDemo(
 	}
 
 	function startTaskStream() {
-		if (!asyncTasksEnabled || destroyed) return;
+		// No Hermes backend (hermesEnabled=false) → no tasks can exist either.
+		if (!asyncTasksEnabled || destroyed || !persona.hermesEnabled) return;
 		if (!taskStream) {
 			taskStream = createTaskStream({
 				onSnapshot: handleTaskSnapshot,
@@ -3036,11 +3057,12 @@ export function createVoiceDemo(
 					// Model id itself is resolved provider-side (each provider's own client.ts
 					// falls back to its own default transcription model) — this only signals
 					// "on" for a binding that opted in. See VoicePersona.reviewConversationForMemory.
-					inputTranscription:
-						persona.reviewConversationForMemory || speechInTimeline() ? { model: '' } : null,
+					inputTranscription: reviewOn || speechInTimeline() ? { model: '' } : null,
 					// VOICE_ASYNC_TASKS kill switch (Part F) — gates which tools this client
 					// registers on session.update (see tools.ts's resolveVoiceTools()).
-					asyncTasksEnabled
+					asyncTasksEnabled,
+					// No Hermes backend → no tools at all (see tools.ts's resolveVoiceTools()).
+					hermesEnabled: persona.hermesEnabled
 				});
 				try {
 					const instructions = buildHermesVoiceInstructions(
@@ -3114,6 +3136,9 @@ export function createVoiceDemo(
 	 * returned promise itself must never reject (consumeGreeting() races it against a timeout).
 	 */
 	function prefetchGreeting(): void {
+		// No Hermes backend: no /api/greeting call. consumeGreeting() has the realtime model
+		// greet itself instead (buildSelfGreetingInstructions).
+		if (!persona.hermesEnabled) return;
 		if (!persona.autoGreet) return;
 		// consumeGreeting() only ever fires in hands-free mode — a PTT session would prefetch
 		// (and burn a real Hermes call) on every load for a greeting that can never be consumed.
@@ -3152,15 +3177,21 @@ export function createVoiceDemo(
 	 */
 	async function consumeGreeting(startTurn: number) {
 		// One attempt per tab session, success or failure — mark before awaiting anything.
+		// (The self-greet path never awaits: it runs synchronously through the guards below, and
+		// markGreetedThisSession() has already run, so a re-entry cannot double-greet.)
 		markGreetedThisSession();
 		const prefetch = greetingPrefetch;
+		// hermesEnabled=false: nothing to prefetch — the model opens the conversation itself.
+		const selfGreet = !persona.hermesEnabled;
 
 		try {
-			if (!prefetch) return;
-			const text = await Promise.race([
-				prefetch,
-				new Promise<string | null>((resolve) => setTimeout(() => resolve(null), GREET_WAIT_MS))
-			]);
+			if (!prefetch && !selfGreet) return;
+			const text = selfGreet
+				? null
+				: await Promise.race([
+						prefetch!,
+						new Promise<string | null>((resolve) => setTimeout(() => resolve(null), GREET_WAIT_MS))
+					]);
 
 			if (destroyed) return;
 			if (startTurn !== turnId) return; // user's turn has moved on since kickoff
@@ -3201,7 +3232,7 @@ export function createVoiceDemo(
 				}
 			}
 
-			if (!text && claimed.length === 0 && inFlightTaskCount === 0) return; // nothing to say
+			if (!text && !selfGreet && claimed.length === 0 && inFlightTaskCount === 0) return; // nothing to say
 
 			busy = true;
 			statusOverride = null;
@@ -3245,15 +3276,17 @@ export function createVoiceDemo(
 				// there's no prior streak to add to at session launch.
 				unpromptedReportStreak = 1;
 			}
-			if (text) greetingTurnId = myTurn;
+			if (text || selfGreet) greetingTurnId = myTurn;
 
-			const instructions = buildLaunchResponseInstructions({
-				greetingText: text ?? null,
-				reports: claimed,
-				inFlightCount: inFlightTaskCount,
-				persona,
-				locale: getLocale()
-			});
+			const instructions = selfGreet
+				? buildSelfGreetingInstructions(persona, getLocale())
+				: buildLaunchResponseInstructions({
+						greetingText: text ?? null,
+						reports: claimed,
+						inFlightCount: inFlightTaskCount,
+						persona,
+						locale: getLocale()
+					});
 			// Protocol-level tool restriction (live-trace bug 1a) — buildLaunchResponseInstructions
 			// always ends with "Do not call any tools this turn" whenever it fires at all
 			// (greeting, reports, or in-flight mention), so this gets the same tool_choice
@@ -3286,7 +3319,9 @@ export function createVoiceDemo(
 			// only fires when this launch turn actually carried claimed reports (reportTurnId was
 			// set to myTurn above) — a pure-greeting-only launch (no reports claimed) has no
 			// per-turn "created" signal to check here and is left to the 18s thinkTimer alone,
-			// same as before this fix.
+			// same as before this fix. A self-greeting turn (hermesEnabled=false) has no such
+			// signal either, so it gets no 5 s retry — if xAI silently drops it, the 18 s
+			// thinkTimer is the fallback, exactly as for today's Hermes greeting.
 			setTimeout(() => {
 				if (destroyed || myTurn !== turnId) return;
 				if (reportTurnId !== myTurn) return;

@@ -174,6 +174,36 @@ describe('runTask — failure classification without throwing', () => {
 			expect(updated?.failureCode).toBe('config');
 		}
 	});
+
+	it('config: hermesEnabled=false fails the task as config even when a key is still stored (phase A shape)', async () => {
+		vi.mocked(getBindingById).mockResolvedValue({
+			id: 'b1',
+			label: 'X',
+			role: 'owner',
+			voiceKey: 'k',
+			hermesApiBase: 'http://127.0.0.1:8642',
+			hermesApiKey: 'still-stored',
+			hermesSessionKey: 'agent:main:voice',
+			enabled: true,
+			hermesEnabled: false,
+			createdAt: new Date().toISOString(),
+			updatedAt: new Date().toISOString()
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		} as any);
+		const bindingId = randomUUID();
+		const task = makeTask();
+		await writeTasksAtomic(bindingId, { version: 1, tasks: [task] });
+
+		await runTask(bindingId, task.id);
+
+		const read = await readTasks(bindingId);
+		expect(read.ok).toBe(true);
+		if (read.ok) {
+			const updated = read.file.tasks.find((t) => t.id === task.id);
+			expect(updated?.status).toBe('failed');
+			expect(updated?.failureCode).toBe('config');
+		}
+	});
 });
 
 describe('runTask — in-flight counter never leaks after an unexpected throw', () => {

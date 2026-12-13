@@ -5,6 +5,7 @@ import {
 	buildGreetingResponseInstructions,
 	buildHermesVoiceInstructions,
 	buildLaunchResponseInstructions,
+	buildSelfGreetingInstructions,
 	buildTaskReportResponseInstructions,
 	buildTaskReportRiderInstructions,
 	formatFailureReason
@@ -19,7 +20,8 @@ const NOVA_PERSONA: VoicePersona = {
 	handsFreeSilenceMs: 4500,
 	defaultTalkMode: 'handsfree',
 	reviewConversationForMemory: false,
-	voiceId: null
+	voiceId: null,
+	hermesEnabled: true
 };
 
 function task(overrides: Partial<PublicTask> = {}): PublicTask {
@@ -365,5 +367,92 @@ describe('buildLaunchResponseInstructions', () => {
 			persona: NOVA_PERSONA
 		});
 		expect(text).toBe('');
+	});
+});
+
+describe('buildHermesVoiceInstructions — hermesEnabled=false', () => {
+	const OFF_DEFAULT: VoicePersona = { ...DEFAULT_PERSONA, hermesEnabled: false };
+	const BANNED = [
+		'start_task',
+		'ask_hermes',
+		'resolve_approval',
+		'Hermes Agent',
+		'clear_task_queue'
+	];
+
+	it('no-tools paragraph, conversational core kept, no delegation vocabulary', () => {
+		for (const asyncOn of [true, false]) {
+			const text = buildHermesVoiceInstructions('en', OFF_DEFAULT, asyncOn);
+			expect(text).toContain('You are a conversationalist first.');
+			expect(text).toContain('You have no tools in this conversation');
+			expect(text).toContain('every conversation starts fresh');
+			for (const banned of BANNED) expect(text).not.toContain(banned);
+		}
+	});
+
+	it('interface language is the default spoken language, not only a tie-break', () => {
+		expect(buildHermesVoiceInstructions('fr', OFF_DEFAULT)).toContain(
+			'Language: speak French by default.'
+		);
+		expect(buildHermesVoiceInstructions('en', DEFAULT_PERSONA)).not.toContain('Language: speak');
+	});
+
+	it('with the default assistant name: no name-hygiene line at all', () => {
+		const text = buildHermesVoiceInstructions('en', OFF_DEFAULT);
+		expect(text).not.toContain("Never say the words 'Hermes'");
+		expect(text).not.toContain('aloud. Refer to yourself');
+	});
+
+	it('with a custom name: the off line replaces the tool-vocabulary one', () => {
+		const text = buildHermesVoiceInstructions('en', { ...OFF_DEFAULT, assistantName: 'Nova' });
+		expect(text).toContain(
+			"Never say the words 'Hermes' or 'Hermes Agent' aloud. Refer to yourself only as Nova."
+		);
+		expect(text).not.toContain('my memory');
+		expect(text).not.toContain('come back to you');
+	});
+
+	it('formal address keeps the vous/usted clause', () => {
+		const text = buildHermesVoiceInstructions('en', {
+			...OFF_DEFAULT,
+			formalAddress: true,
+			addressName: 'Alex'
+		});
+		expect(text).toContain('*vous*');
+		expect(text).toContain('*usted*');
+	});
+
+	it('hermesEnabled=true is the existing prompt (async and legacy)', () => {
+		expect(
+			buildHermesVoiceInstructions('en', { ...DEFAULT_PERSONA, hermesEnabled: true })
+		).toContain('start_task');
+		expect(buildHermesVoiceInstructions('en', DEFAULT_PERSONA, false)).toContain('ask_hermes');
+	});
+});
+
+describe('buildSelfGreetingInstructions', () => {
+	it('default shape: name, address name, interface language, open question, no tools', () => {
+		const text = buildSelfGreetingInstructions(
+			{ ...NOVA_PERSONA, formalAddress: false, hermesEnabled: false },
+			'fr'
+		);
+		expect(text).toContain('You are Nova.');
+		expect(text).toContain('addressing the user as Alex');
+		expect(text).toContain('Speak French.');
+		expect(text).toContain('one simple, open question');
+		expect(text).toContain('Do not call any tools this turn.');
+		expect(text).not.toContain('*vous*');
+	});
+
+	it('formal address adds the vous/usted clause only with an address name', () => {
+		const formal = buildSelfGreetingInstructions({ ...NOVA_PERSONA, formalAddress: true }, 'en');
+		expect(formal).toContain('*vous*');
+		expect(formal).toContain('*usted*');
+		const noName = buildSelfGreetingInstructions(
+			{ ...NOVA_PERSONA, formalAddress: true, addressName: '' },
+			'en'
+		);
+		expect(noName).not.toContain('*vous*');
+		expect(noName).not.toContain('addressing the user as');
 	});
 });

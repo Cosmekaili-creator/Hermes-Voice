@@ -1,6 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { requireVoiceKey } from '$lib/server/auth';
-import { personaFromBinding } from '$lib/server/bindings.server';
+import { hermesOff, personaFromBinding } from '$lib/server/bindings.server';
 import { streamHermesChat } from '$lib/server/hermes';
 import {
 	buildMemoryReviewPrompt,
@@ -126,6 +126,10 @@ export const POST: RequestHandler = async (event) => {
 	if (!persona.reviewConversationForMemory) {
 		// Indistinguishable from a nonexistent route for bindings without this enabled.
 		return json({ ok: false, code: 'review_disabled' }, { status: 404 });
+	}
+	// No Hermes backend: nothing below (the Hermes review call) may run.
+	if (hermesOff(binding)) {
+		return json({ ok: false, code: 'hermes_disabled' }, { status: 404 });
 	}
 
 	const rawTranscript =

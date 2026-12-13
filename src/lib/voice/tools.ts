@@ -106,11 +106,21 @@ const LEGACY_TOOLS = [ASK_HERMES_TOOL];
 /** Async-tasks-on (default): dispatch + clear, no ask_hermes. */
 const ASYNC_TOOLS = [START_TASK_TOOL, CLEAR_TASK_QUEUE_TOOL, RESOLVE_APPROVAL_TOOL];
 
+/** Bindings without a Hermes backend (VoicePersona.hermesEnabled=false) register NO tools at
+ * all: there is nothing to delegate to, and a tool the model can narrate ("I'll go look that
+ * up") with no backend behind it would only stall the conversation. This overrides the
+ * VOICE_ASYNC_TASKS kill switch. */
+const NO_TOOLS: readonly [] = [];
+
 /** Which tools get sent in `session.update.tools`, gated on the VOICE_ASYNC_TASKS flag
  * threaded through from the server (see active.server.ts's getAsyncTasksEnabled() /
  * +page.server.ts). Threading a function (rather than a static array) through the provider
- * clients is what lets this flag reach session.update without a page reload. */
-export function resolveVoiceTools(asyncEnabled: boolean) {
+ * clients is what lets this flag reach session.update without a page reload.
+ *
+ * `hermesEnabled` defaults to true so every existing call site keeps compiling and behaving
+ * exactly as before this parameter existed. */
+export function resolveVoiceTools(asyncEnabled: boolean, hermesEnabled = true) {
+	if (!hermesEnabled) return NO_TOOLS;
 	return asyncEnabled ? ASYNC_TOOLS : LEGACY_TOOLS;
 }
 

@@ -172,7 +172,7 @@ export async function runTask(bindingId: string, taskId: string): Promise<void> 
 			await markFailed(bindingId, taskId, 'binding_disabled');
 			return;
 		}
-		if (!binding.hermesApiKey?.trim()) {
+		if (binding.hermesEnabled === false || !binding.hermesApiKey?.trim()) {
 			await markFailed(bindingId, taskId, 'config');
 			return;
 		}

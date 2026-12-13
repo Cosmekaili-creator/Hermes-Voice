@@ -3,6 +3,7 @@ import { getActiveProvider } from '$lib/providers/active.server';
 import { isStrongVoiceKey, requireOwner, requireVoiceKey } from '$lib/server/auth';
 import {
 	ensureBindingsImported,
+	hermesOff,
 	isMultiUserMode,
 	readEnvTrimmed,
 	redactBinding
@@ -70,6 +71,16 @@ export const GET: RequestHandler = async (event) => {
 	const users = [];
 	let allHermesOk = true;
 	for (const u of imported.file.users) {
+		// Voice-only binding (hermesEnabled=false): no probe, and it never counts against
+		// the overall status.
+		if (hermesOff(u)) {
+			users.push({
+				...redactBinding(u),
+				weakKey: !isStrongVoiceKey(u.voiceKey),
+				hermes: { ok: true, disabled: true }
+			});
+			continue;
+		}
 		const hermes = u.enabled
 			? await probeHermes({
 					hermesApiBase: u.hermesApiBase,

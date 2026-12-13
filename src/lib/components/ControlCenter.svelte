@@ -16,6 +16,7 @@
 		isOwner,
 		confirmActions,
 		confirmActionsLocked = false,
+		hermesEnabled = true,
 		speechInTimeline,
 		onClose,
 		onTalkMode,
@@ -31,6 +32,8 @@
 		confirmActions: boolean;
 		/** Server-enforced approvals: shown on, not changeable. */
 		confirmActionsLocked?: boolean;
+		/** false → voice-only binding: nothing to confirm, so the toggle is hidden. */
+		hermesEnabled?: boolean;
 		speechInTimeline: boolean;
 		onClose: () => void;
 		onTalkMode: (mode: TalkMode) => void;
@@ -115,21 +118,23 @@
 		</div>
 
 		<div class="toggles">
-			<label class="toggle">
-				<span class="toggle__text">
-					{t('control.confirmActions')}
-					{#if confirmActionsLocked}
-						<span class="toggle__hint">{t('control.confirmActionsLocked')}</span>
-					{/if}
-				</span>
-				<input
-					type="checkbox"
-					class="toggle__input"
-					checked={confirmActions || confirmActionsLocked}
-					disabled={confirmActionsLocked}
-					onchange={(e) => onConfirmActions(e.currentTarget.checked)}
-				/>
-			</label>
+			{#if hermesEnabled}
+				<label class="toggle">
+					<span class="toggle__text">
+						{t('control.confirmActions')}
+						{#if confirmActionsLocked}
+							<span class="toggle__hint">{t('control.confirmActionsLocked')}</span>
+						{/if}
+					</span>
+					<input
+						type="checkbox"
+						class="toggle__input"
+						checked={confirmActions || confirmActionsLocked}
+						disabled={confirmActionsLocked}
+						onchange={(e) => onConfirmActions(e.currentTarget.checked)}
+					/>
+				</label>
+			{/if}
 			<label class="toggle">
 				<span class="toggle__text">
 					{t('control.speechInTimeline')}

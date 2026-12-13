@@ -10,7 +10,7 @@
 
 	const locale = $derived((browser ? getLocale() : page.data.locale) as Locale);
 
-	type Check = { ok: boolean; code?: string; weakKey?: boolean };
+	type Check = { ok: boolean; code?: string; weakKey?: boolean; disabled?: boolean };
 	type UserHealth = {
 		id: string;
 		label: string;
@@ -85,6 +85,7 @@
 	function statusLabel(check: Check | null): string {
 		if (loading && !check) return t('health.checking', locale);
 		if (!check) return '—';
+		if (check.disabled) return t('health.hermesNotUsed', locale);
 		return check.ok
 			? t('health.ok', locale)
 			: `${t('health.fail', locale)}${check.code ? ` (${check.code})` : ''}`;

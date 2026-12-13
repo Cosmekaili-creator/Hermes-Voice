@@ -1,5 +1,5 @@
 import { error, isHttpError, json, type RequestHandler } from '@sveltejs/kit';
-import { checkApproval } from '$lib/server/approvalGate.server';
+import { checkApproval, hermesToolsBlock } from '$lib/server/approvalGate.server';
 import { requireVoiceKey } from '$lib/server/auth';
 import { MAX_HERMES_REQUEST_CHARS, streamHermesChat } from '$lib/server/hermes';
 import { assertSameOrigin } from '$lib/server/origin.server';
@@ -16,6 +16,9 @@ export const POST: RequestHandler = async (event) => {
 	const body = await event.request.json().catch(() => ({}));
 	const binding = await requireVoiceKey(event, body);
 	enforceRateLimit(event, 'hermes', RATE.hermes.limit, RATE.hermes.windowMs, binding.id);
+
+	const noTools = hermesToolsBlock(binding);
+	if (noTools) return json(noTools, { status: 403 });
 
 	const request =
 		body && typeof body === 'object' && 'request' in body

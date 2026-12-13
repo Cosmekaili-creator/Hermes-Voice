@@ -95,8 +95,14 @@ export function redactBinding(b: Binding): RedactedBinding {
 		handsFreeSilenceMs: b.handsFreeSilenceMs,
 		defaultTalkMode: b.defaultTalkMode,
 		reviewConversationForMemory: b.reviewConversationForMemory,
-		voiceId: b.voiceId
+		voiceId: b.voiceId,
+		hermesEnabled: b.hermesEnabled
 	};
+}
+
+/** True when this binding runs voice-only (no Hermes Agent backend). Server-side gate. */
+export function hermesOff(b: Binding): boolean {
+	return b.hermesEnabled === false;
 }
 
 /** The one conversion point from a Binding to the client-safe VoicePersona it carries. */
@@ -110,7 +116,8 @@ export function personaFromBinding(b: Binding): VoicePersona {
 		handsFreeSilenceMs: b.handsFreeSilenceMs,
 		defaultTalkMode: b.defaultTalkMode,
 		reviewConversationForMemory: b.reviewConversationForMemory,
-		voiceId: b.voiceId
+		voiceId: b.voiceId,
+		hermesEnabled: b.hermesEnabled
 	};
 }
 
@@ -130,7 +137,10 @@ function normalizeBinding(raw: unknown): Binding | null {
 	const enabled = o.enabled !== false;
 	const createdAt = typeof o.createdAt === 'string' ? o.createdAt : new Date().toISOString();
 	const updatedAt = typeof o.updatedAt === 'string' ? o.updatedAt : createdAt;
-	if (!id || !label || !role || !voiceKey || !hermesApiBase || !hermesApiKey) return null;
+	// Persona first: `hermesEnabled: false` makes the Hermes base/key optional (stored as '').
+	const persona = normalizePersona(o);
+	if (!id || !label || !role || !voiceKey) return null;
+	if (persona.hermesEnabled && (!hermesApiBase || !hermesApiKey)) return null;
 	return {
 		id,
 		label,
@@ -147,7 +157,7 @@ function normalizeBinding(raw: unknown): Binding | null {
 		// This MUST stay wired in: the owner PATCH route (`{ ...current, ...updates }`)
 		// round-trips through this normalizer on every write, so dropping this spread
 		// would silently erase persona on the next unrelated field edit.
-		...normalizePersona(o)
+		...persona
 	};
 }
 
@@ -335,12 +345,17 @@ export function syntheticEnvBinding(): Binding | null {
 
 /** Owner voice/Hermes → managed .env so disable MULTI_USER falls back safely. */
 export async function syncOwnerToEnv(owner: Binding): Promise<EnvWriteResult> {
-	const updates = {
-		VOICE_URL_KEY: owner.voiceKey,
-		HERMES_API_BASE: owner.hermesApiBase,
-		HERMES_API_KEY: owner.hermesApiKey,
-		HERMES_SESSION_KEY: owner.hermesSessionKey || DEFAULT_SESSION_KEY
-	};
+	// An owner row with hermesEnabled=false may carry empty Hermes fields: write only the voice
+	// key and leave any existing HERMES_* lines (file and process env) untouched.
+	const updates: Record<string, string> =
+		owner.hermesEnabled === false
+			? { VOICE_URL_KEY: owner.voiceKey }
+			: {
+					VOICE_URL_KEY: owner.voiceKey,
+					HERMES_API_BASE: owner.hermesApiBase,
+					HERMES_API_KEY: owner.hermesApiKey,
+					HERMES_SESSION_KEY: owner.hermesSessionKey || DEFAULT_SESSION_KEY
+				};
 	const written = await writeEnvFileAtomic(updates);
 	if (written.ok) applyEnvUpdatesInProcess(updates);
 	return written;

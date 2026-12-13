@@ -1,6 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { requireVoiceKey } from '$lib/server/auth';
-import { personaFromBinding } from '$lib/server/bindings.server';
+import { hermesOff, personaFromBinding } from '$lib/server/bindings.server';
 import {
 	buildGreetingPrompt,
 	GREETING_SYSTEM_PROMPT,
@@ -30,6 +30,10 @@ export const POST: RequestHandler = async (event) => {
 	if (!persona.autoGreet) {
 		// Indistinguishable from a no-op for bindings without auto-greet (e.g. the default owner binding).
 		return json({ ok: false, code: 'greeting_disabled' }, { status: 404 });
+	}
+	// No Hermes backend: the client greets by itself, so there is nothing to prefetch.
+	if (hermesOff(binding)) {
+		return json({ ok: false, code: 'hermes_disabled' }, { status: 404 });
 	}
 
 	const sessionId =

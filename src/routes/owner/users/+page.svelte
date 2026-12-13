@@ -21,6 +21,7 @@
 		defaultTalkMode: 'ptt' | 'handsfree' | null;
 		reviewConversationForMemory: boolean;
 		voiceId: string | null;
+		hermesEnabled?: boolean;
 	};
 
 	type UserRow = {
@@ -406,12 +407,16 @@
 									disabled={saving}
 									onclick={() => startEdit(u)}>{t('users.edit', locale)}</button
 								>
-								<button
-									type="button"
-									class="btn ghost"
-									disabled={saving}
-									onclick={() => probeUser(u)}>{t('users.probe', locale)}</button
-								>
+								{#if u.hermesEnabled === false}
+									<span class="muted">{t('health.hermesNotUsed', locale)}</span>
+								{:else}
+									<button
+										type="button"
+										class="btn ghost"
+										disabled={saving}
+										onclick={() => probeUser(u)}>{t('users.probe', locale)}</button
+									>
+								{/if}
 								<button
 									type="button"
 									class="btn ghost"

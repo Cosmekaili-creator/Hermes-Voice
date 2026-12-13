@@ -149,6 +149,9 @@ export type RealtimeClientOptions = {
 	/** VOICE_ASYNC_TASKS kill-switch (Part F) — gates which tools this client registers on
 	 * session.update. Omitted → treated as enabled (matches the server-side default-on). */
 	asyncTasksEnabled?: boolean;
+	/** false → binding has no Hermes backend: no tools registered.
+	 *  Omitted → true (today's behavior). */
+	hermesEnabled?: boolean;
 };
 
 /** Optional mic stream for WebRTC connect (shared with Lounge capture). */

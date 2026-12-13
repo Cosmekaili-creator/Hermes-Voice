@@ -65,6 +65,7 @@ export function createRealtimeClient(
 	const voice = options.voice?.trim() || DEFAULT_VOICE;
 	const inputTranscription: InputTranscription | null = options.inputTranscription ?? null;
 	const asyncTasksEnabled = options.asyncTasksEnabled ?? true;
+	const hermesEnabled = options.hermesEnabled ?? true;
 
 	function sessionUpdatePayload() {
 		return {
@@ -74,7 +75,7 @@ export function createRealtimeClient(
 				model,
 				instructions: cachedInstructions,
 				output_modalities: ['audio'],
-				tools: [...resolveVoiceTools(asyncTasksEnabled)],
+				tools: [...resolveVoiceTools(asyncTasksEnabled, hermesEnabled)],
 				audio: {
 					input: {
 						turn_detection: cachedTurnDetection,

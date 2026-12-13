@@ -47,7 +47,8 @@ describe('normalizePersona', () => {
 			handsFreeSilenceMs: 4500,
 			defaultTalkMode: 'handsfree',
 			reviewConversationForMemory: true,
-			voiceId: 'nova-voice'
+			voiceId: 'nova-voice',
+			hermesEnabled: false
 		});
 		expect(result).toEqual({
 			assistantName: 'Nova',
@@ -58,7 +59,8 @@ describe('normalizePersona', () => {
 			handsFreeSilenceMs: 4500,
 			defaultTalkMode: 'handsfree',
 			reviewConversationForMemory: true,
-			voiceId: 'nova-voice'
+			voiceId: 'nova-voice',
+			hermesEnabled: false
 		});
 	});
 
@@ -222,7 +224,8 @@ describe('mergePersonaPatch', () => {
 		handsFreeSilenceMs: 4500,
 		defaultTalkMode: 'handsfree',
 		reviewConversationForMemory: true,
-		voiceId: 'nova-voice'
+		voiceId: 'nova-voice',
+		hermesEnabled: true
 	};
 
 	it('a single-field patch leaves every other field exactly as current had them', () => {
@@ -264,5 +267,32 @@ describe('mergePersonaPatch', () => {
 	it('a garbage-typed voiceId falls back to current rather than clearing it', () => {
 		const result = mergePersonaPatch(current, { voiceId: 'has invalid chars!!' });
 		expect(result.voiceId).toBe(current.voiceId);
+	});
+});
+
+describe('hermesEnabled', () => {
+	it('defaults to true when absent', () => {
+		expect(DEFAULT_PERSONA.hermesEnabled).toBe(true);
+		expect(normalizePersona({}).hermesEnabled).toBe(true);
+		expect(normalizePersona(undefined).hermesEnabled).toBe(true);
+	});
+
+	it('honours an explicit boolean false', () => {
+		expect(normalizePersona({ hermesEnabled: false }).hermesEnabled).toBe(false);
+		expect(normalizePersona({ hermesEnabled: true }).hermesEnabled).toBe(true);
+	});
+
+	it('garbage falls back to true (never silently voice-only)', () => {
+		for (const raw of ['false', 0, null, 'no', {}]) {
+			expect(normalizePersona({ hermesEnabled: raw }).hermesEnabled).toBe(true);
+		}
+	});
+
+	it('mergePersonaPatch carries it, toggles it, and keeps it when absent', () => {
+		const off = { ...DEFAULT_PERSONA, hermesEnabled: false };
+		expect(mergePersonaPatch(off, { autoGreet: true }).hermesEnabled).toBe(false);
+		expect(mergePersonaPatch(off, { hermesEnabled: true }).hermesEnabled).toBe(true);
+		expect(mergePersonaPatch(DEFAULT_PERSONA, { hermesEnabled: false }).hermesEnabled).toBe(false);
+		expect(mergePersonaPatch(off, { hermesEnabled: 'garbage' }).hermesEnabled).toBe(false);
 	});
 });

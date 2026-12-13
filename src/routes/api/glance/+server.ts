@@ -10,6 +10,7 @@ import {
 	type Glance
 } from '$lib/server/glance.server';
 import { callHermesChat } from '$lib/server/hermes';
+import { hermesOff } from '$lib/server/bindings.server';
 import { assertSameOrigin } from '$lib/server/origin.server';
 import { enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
 
@@ -30,6 +31,10 @@ export const POST: RequestHandler = async (event) => {
 	const body = await event.request.json().catch(() => ({}));
 	const binding = await requireVoiceKey(event, body);
 	enforceRateLimit(event, 'glance', RATE.glance.limit, RATE.glance.windowMs, binding.id);
+
+	if (hermesOff(binding)) {
+		return json({ ok: false, code: 'hermes_disabled' }, { status: 404 });
+	}
 
 	const hit = cache.get(binding.id);
 	if (hit && Date.now() - hit.at < GLANCE_CACHE_MS) {

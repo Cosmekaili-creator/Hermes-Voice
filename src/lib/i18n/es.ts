@@ -164,6 +164,7 @@ export const es = {
 	'health.xai': 'Mint xAI',
 	'health.openai': 'Mint OpenAI',
 	'health.hermes': 'Hermes',
+	'health.hermesNotUsed': 'No usado',
 	'health.mic': 'Micrófono',
 	'health.ok': 'OK',
 	'health.fail': 'Fallo',
