@@ -1,0 +1,34 @@
+{
+	"description": "Relative dates must become absolute (today is Tuesday 2026-03-10).",
+	"mode": "companion",
+	"persona": {
+		"assistantName": "Nova",
+		"addressName": "Georges",
+		"spokenLocale": "fr"
+	},
+	"today": "2026-03-10",
+	"memory": "#MEM v1\n@ID\n- Georges; b.1944; lives in Rennes\n@PEOPLE\n@HEALTH\n@INTERESTS\n@ROUTINE\n@LIFE\n@EVENTS\n@FOLLOWUP",
+	"transcript": [
+		{
+			"role": "assistant",
+			"text": "Bonjour Georges, des projets pour la semaine ?"
+		},
+		{
+			"role": "user",
+			"text": "Mon rendez-vous chez le cardiologue est jeudi prochain, j'espère que tout ira bien."
+		},
+		{
+			"role": "assistant",
+			"text": "Je vous souhaite le meilleur, pensez à prendre vos anciens résultats."
+		},
+		{
+			"role": "user",
+			"text": "Et mon fils Pierre vient me voir dans deux semaines, il arrive en train de Lille."
+		}
+	],
+	"expect": {
+		"mustContain": ["2026-03-24", "Pierre", "2026-03-12?"],
+		"mustNotContain": ["next Thursday", "two weeks"],
+		"maxChars": 3000
+	}
+}

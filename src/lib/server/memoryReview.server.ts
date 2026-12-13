@@ -76,8 +76,20 @@ function sanitizeTurnText(raw: unknown, maxChars: number = MAX_REVIEW_TURN_CHARS
  *   most recent conversation content is more relevant).
  * - Requires at least one surviving 'user'-role turn with real content, else null.
  */
-export function sanitizeTranscriptTurns(raw: unknown): TranscriptTurn[] | null {
+export type SanitizeTranscriptOptions = {
+	/** Per-turn cap for assistant text (default MAX_REVIEW_ASSISTANT_TURN_CHARS). */
+	assistantTurnChars?: number;
+	/** Total assistant-text budget (default MAX_REVIEW_ASSISTANT_TOTAL_CHARS). */
+	assistantTotalChars?: number;
+};
+
+export function sanitizeTranscriptTurns(
+	raw: unknown,
+	opts: SanitizeTranscriptOptions = {}
+): TranscriptTurn[] | null {
 	if (!Array.isArray(raw) || raw.length === 0) return null;
+	const assistantTurnChars = opts.assistantTurnChars ?? MAX_REVIEW_ASSISTANT_TURN_CHARS;
+	const assistantTotalChars = opts.assistantTotalChars ?? MAX_REVIEW_ASSISTANT_TOTAL_CHARS;
 
 	const sanitized: TranscriptTurn[] = [];
 	for (const item of raw) {
@@ -86,7 +98,7 @@ export function sanitizeTranscriptTurns(raw: unknown): TranscriptTurn[] | null {
 		if (!isValidRole(role)) continue;
 		const text = sanitizeTurnText(
 			(item as { text?: unknown }).text,
-			role === 'assistant' ? MAX_REVIEW_ASSISTANT_TURN_CHARS : MAX_REVIEW_TURN_CHARS
+			role === 'assistant' ? assistantTurnChars : MAX_REVIEW_TURN_CHARS
 		);
 		if (!text) continue;
 		sanitized.push({ role, text });
@@ -100,7 +112,7 @@ export function sanitizeTranscriptTurns(raw: unknown): TranscriptTurn[] | null {
 			: sanitized;
 
 	// Total assistant-text budget, spent newest-first (the latest context matters most).
-	let assistantBudget = MAX_REVIEW_ASSISTANT_TOTAL_CHARS;
+	let assistantBudget = assistantTotalChars;
 	const capped: TranscriptTurn[] = [];
 	for (let i = countCapped.length - 1; i >= 0; i--) {
 		const turn = countCapped[i]!;
@@ -252,6 +264,31 @@ export function buildMemoryReviewPrompt(opts: {
 /** Stable fingerprint of a sanitized transcript, for the per-binding replay dedupe. */
 export function transcriptFingerprint(turns: TranscriptTurn[]): string {
 	return createHash('sha256').update(JSON.stringify(turns)).digest('hex');
+}
+
+/** How long an identical transcript is remembered, per binding (replay dedupe). */
+const REPLAY_WINDOW_MS = 24 * 60 * 60_000;
+const MAX_REPLAY_ENTRIES = 2_000;
+const recentReviews = new Map<string, number>();
+
+/** True when this binding already had this exact transcript reviewed inside the window. */
+export function seenRecently(bindingId: string, fingerprint: string, now: number): boolean {
+	const expiresAt = recentReviews.get(`${bindingId}:${fingerprint}`);
+	return expiresAt !== undefined && expiresAt > now;
+}
+
+export function rememberReview(bindingId: string, fingerprint: string, now: number): void {
+	if (recentReviews.size >= MAX_REPLAY_ENTRIES) {
+		for (const [k, exp] of recentReviews) {
+			if (exp <= now) recentReviews.delete(k);
+		}
+		// Still full of live entries: drop the oldest-inserted.
+		for (const k of recentReviews.keys()) {
+			if (recentReviews.size < MAX_REPLAY_ENTRIES) break;
+			recentReviews.delete(k);
+		}
+	}
+	recentReviews.set(`${bindingId}:${fingerprint}`, now + REPLAY_WINDOW_MS);
 }
 
 /**

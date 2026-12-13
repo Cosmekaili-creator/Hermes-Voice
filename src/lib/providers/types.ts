@@ -150,11 +150,17 @@ export type RealtimeServerEvent = {
 	[key: string]: unknown;
 };
 
+/** Outcome of `RealtimeClient.sendSystemContext`. */
+export type SystemContextResult = 'ok' | 'error' | 'timeout';
+
 export type RealtimeClientHandlers = {
 	onEvent?: (event: RealtimeServerEvent) => void;
 	onOpen?: () => void;
 	onClose?: (ev: CloseEvent) => void;
 	onError?: (message: string) => void;
+	/** xAI: the provider refused a `sendSystemContext` item (also fires when the refusal arrives
+	 * after the caller stopped waiting). Never accompanied by `onError`/`onEvent`. */
+	onSystemRejected?: () => void;
 	/** WebRTC remote audio (OpenAI). Ignored by WebSocket clients. */
 	onRemoteStream?: (stream: MediaStream) => void;
 };
@@ -212,6 +218,13 @@ export type RealtimeClient = {
 	sendFunctionCallOutput(callId: string, output: string): void;
 	/** Inject a typed user turn as if spoken. Caller triggers `respond()`. */
 	sendUserText(text: string): void;
+	/**
+	 * Adds a system-role context item (cross-session notes) and resolves once the provider
+	 * confirms it (`'ok'`), rejects it (`'error'` — the rejection is swallowed here: it never
+	 * reaches `onError`/`onEvent`, so it cannot tear the session down), or `timeoutMs` passes
+	 * without either (`'timeout'`). Optional: only the xAI client implements it.
+	 */
+	sendSystemContext?(text: string, timeoutMs?: number): Promise<SystemContextResult>;
 	/** Optional per-response override (e.g. `{ instructions }`) — same wire shape as the
 	 * greeting flow's raw `send({type:'response.create', response:{...}})`. Omitted →
 	 * byte-identical `{type:'response.create'}` to before this parameter existed. */

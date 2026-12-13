@@ -320,6 +320,13 @@ export const RATE = {
 	// Per-binding (not per-IP) daily ceiling on reviews actually run — each one is a full
 	// Hermes agent turn with memory-write access, so the cost/abuse bound is per user.
 	memoryReviewDaily: { limit: 24, windowMs: 24 * 60 * 60_000 },
+	// Voice-only local memory (routes/api/memory-review, hermes-off branch). Per-binding daily
+	// ceiling on condenser calls QUEUED (charged after the replay dedupe). Higher than
+	// memoryReviewDaily because hidden-tab and idle flushes are more frequent; the server
+	// coalesces queued chunks, so real model calls stay well below this.
+	memoryCondenseDaily: { limit: 40, windowMs: 24 * 60 * 60_000 },
+	// GET /api/memory — one read per realtime (re)connect.
+	memoryRead: { limit: 30, windowMs: 60_000 },
 	setupProbe: { limit: 20, windowMs: 60_000 },
 	setupSave: { limit: 10, windowMs: 60_000 },
 	ownerHealth: { limit: 10, windowMs: 60_000 },

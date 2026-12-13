@@ -32,6 +32,7 @@
 		isOwner = false,
 		asyncTasksEnabled = true,
 		approvalsMandatory = false,
+		memoryEnabled = false,
 		timelineScope = null
 	}: {
 		persona?: VoicePersona;
@@ -40,6 +41,8 @@
 		asyncTasksEnabled?: boolean;
 		/** The server enforces approvals for this binding — the toggle is locked on. */
 		approvalsMandatory?: boolean;
+		/** The server's verdict: this binding keeps local cross-session notes (voice-only). */
+		memoryEnabled?: boolean;
 		timelineScope?: string | null;
 	} = $props();
 
@@ -92,7 +95,8 @@
 		timeline,
 		speechInTimeline: () => speechInTimeline,
 		approvalsEnabled: () => confirmActions,
-		approvalsMandatory: untrack(() => approvalsMandatory)
+		approvalsMandatory: untrack(() => approvalsMandatory),
+		memoryEnabled: untrack(() => memoryEnabled)
 	});
 
 	function setConfirmActions(on: boolean) {

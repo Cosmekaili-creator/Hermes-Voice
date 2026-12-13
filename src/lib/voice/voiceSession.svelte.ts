@@ -19,6 +19,7 @@ import { formatHermesToolActivity, truncateSnippet } from './captionTruncate';
 import {
 	buildHermesVoiceInstructions,
 	buildLaunchResponseInstructions,
+	buildMemoryContextText,
 	buildSelfGreetingInstructions,
 	buildTaskReportResponseInstructions,
 	buildTaskReportRiderInstructions
@@ -30,6 +31,15 @@ import {
 	MAX_CONSECUTIVE_IDLE_CHECKINS
 } from './idleCheckIn';
 import { createTranscriptLog, readUserTranscriptEvent } from './transcriptLog';
+import {
+	buildFlushBody,
+	createMemoryInjector,
+	HERMES_REVIEW_MAX_BODY_BYTES,
+	localDateString,
+	MEMORY_IDLE_FLUSH_MS,
+	MEMORY_SIZE_FLUSH_BYTES,
+	postMemoryFlush
+} from './memoryClient';
 import {
 	createRealtimeClientFor,
 	handsFreeTurnDetectionFor,
@@ -263,11 +273,15 @@ export function createVoiceDemo(
 		/** The server enforces approvals for this binding (VOICE_APPROVALS_ENFORCE): the
 		 * on-screen gate stays on whatever the local toggle says. */
 		approvalsMandatory?: boolean;
+		/** The server's verdict that this binding keeps local cross-session notes (voice-only,
+		 * xAI, flag on, usable key). The browser never re-derives it. */
+		memoryEnabled?: boolean;
 	} = {}
 ) {
 	const persona = opts.persona ?? DEFAULT_PERSONA;
 	const timeline = opts.timeline ?? null;
 	const speechInTimeline = opts.speechInTimeline ?? (() => false);
+	const memoryOn = opts.memoryEnabled === true;
 	const approvalsMandatory = opts.approvalsMandatory ?? false;
 	const approvalsEnabled = () => approvalsMandatory || (opts.approvalsEnabled?.() ?? true);
 	/** VOICE_ASYNC_TASKS kill switch (Part F), threaded from +page.server.ts via
@@ -463,7 +477,17 @@ export function createVoiceDemo(
 	// A binding without a Hermes backend has nowhere to send the transcript, so the review
 	// (and its transcript capture) is off regardless of the flag.
 	const reviewOn = persona.reviewConversationForMemory && persona.hermesEnabled;
-	const transcript = reviewOn ? createTranscriptLog() : null;
+	// Voice-only local memory (`memoryOn`, decided by the server) captures the same transcript
+	// but flushes it through flushMemory(), never through fireMemoryReview().
+	const transcript = reviewOn || memoryOn ? createTranscriptLog() : null;
+	/** Cross-session notes for this page: fetched in parallel with each connect and added to the
+	 * realtime session as a system item before the session is exposed (see ensureRealtime). */
+	const memoryInjector = memoryOn
+		? createMemoryInjector({
+				build: (memory) => buildMemoryContextText(memory, persona, localDateString())
+			})
+		: null;
+	let memoryIdleTimer: ReturnType<typeof setTimeout> | null = null;
 	/** Auto-greet: resolves to the opening line text, or null on any failure — never rejects. */
 	let greetingPrefetch: Promise<string | null> | null = null;
 	/** Turn ID of the greeting-triggered response.create, if one is in flight — see the
@@ -869,6 +893,8 @@ export function createVoiceDemo(
 		if (document.visibilityState === 'hidden') {
 			stopTaskStream();
 			hiddenSince = Date.now();
+			// Locked phone / app switch: the page may never come back, so send what we have.
+			flushMemory();
 			return;
 		}
 		startTaskStream();
@@ -876,6 +902,10 @@ export function createVoiceDemo(
 		hiddenSince = null;
 		if (hiddenMs < BACKGROUND_SUSPECT_MS) return;
 		recoverConnection();
+	};
+	/** The page is going away (tab closed, navigated, reload): last chance to send the notes. */
+	const handlePageHide = () => {
+		flushMemory(true);
 	};
 	/** iOS may restore a frozen/bfcache page without a normal reload — always suspect. */
 	const handlePageShow = (event: PageTransitionEvent) => {
@@ -890,6 +920,7 @@ export function createVoiceDemo(
 		window.addEventListener('offline', handleOffline);
 		document.addEventListener('visibilitychange', handleVisibilityChange);
 		window.addEventListener('pageshow', handlePageShow);
+		if (memoryOn) window.addEventListener('pagehide', handlePageHide);
 	}
 
 	function detachNetworkWatch() {
@@ -899,6 +930,7 @@ export function createVoiceDemo(
 		window.removeEventListener('offline', handleOffline);
 		document.removeEventListener('visibilitychange', handleVisibilityChange);
 		window.removeEventListener('pageshow', handlePageShow);
+		window.removeEventListener('pagehide', handlePageHide);
 	}
 
 	function clearCaptionFadeTimer() {
@@ -3067,6 +3099,7 @@ export function createVoiceDemo(
 				const shouldSettleUi = !hermesBridgeActive && !suppressIdleForTool;
 				captionDbg.log('response_done', captionSnap({ shouldSettleUi }));
 				transcript?.commitAssistant();
+				noteMemoryActivity();
 				if (assistantDraft.trim())
 					timeline?.add({ kind: 'assistant', text: assistantDraft.trim() });
 				assistantDraft = '';
@@ -3151,6 +3184,9 @@ export function createVoiceDemo(
 		realtimeInFlight = (async () => {
 			if (client?.open && client.ready && tokenFresh()) return client;
 
+			// Notes fetch runs alongside mint + connect; it is awaited (briefly) further down.
+			const memoryFetch = memoryInjector && !memoryInjector.broken ? memoryInjector.start() : null;
+
 			client?.close();
 			client = null;
 			idleCheckInLive = false;
@@ -3185,6 +3221,8 @@ export function createVoiceDemo(
 						attemptAutoReconnect('onError', message);
 					}
 				},
+				// The provider refused the cross-session notes item (xAI): never retry it on this page.
+				onSystemRejected: () => memoryInjector?.trip(),
 				onClose: () => {
 					idleCheckInLive = false;
 					ignoringServerResponse = false;
@@ -3224,7 +3262,7 @@ export function createVoiceDemo(
 					// falls back to its own default transcription model) — this only signals
 					// "on" for a binding that opted in. See VoicePersona.reviewConversationForMemory.
 					inputTranscription:
-						reviewOn || speechInTimeline()
+						reviewOn || memoryOn || speechInTimeline()
 							? {
 									model: '',
 									...(persona.spokenLocale ? { languageHint: persona.spokenLocale } : {})
@@ -3242,7 +3280,8 @@ export function createVoiceDemo(
 					const instructions = buildHermesVoiceInstructions(
 						instructionLocale(),
 						persona,
-						asyncTasksEnabled
+						asyncTasksEnabled,
+						memoryOn
 					);
 					const vad = turnDetectionForMode();
 					// Remember what the provider is actually told (resets on close below).
@@ -3291,6 +3330,19 @@ export function createVoiceDemo(
 			if (destroyed) {
 				rt.close();
 				throw new Error('destroyed');
+			}
+			// Cross-session notes go in BEFORE this session is exposed: `client` is not assigned
+			// yet, so no greeting, user turn or idle check-in can have sent a response.create, and
+			// the mic is not routed (syncMicSend below). Only the (bounded) notes fetch and the
+			// synchronous send are awaited, not the provider's confirmation: the socket is ordered,
+			// so the item still precedes any response.create. A rejection is swallowed by the client
+			// (it never reaches onError) and trips the page breaker, so it costs the notes only.
+			if (memoryInjector) {
+				await memoryInjector.inject(rt, memoryFetch, () => !destroyed);
+				if (destroyed) {
+					rt.close();
+					throw new Error('destroyed');
+				}
 			}
 			client = rt;
 			clientBargeIn = rt.supportsBargeIn;
@@ -3455,7 +3507,7 @@ export function createVoiceDemo(
 			if (text || selfGreet) greetingTurnId = myTurn;
 
 			const instructions = selfGreet
-				? buildSelfGreetingInstructions(persona, instructionLocale())
+				? buildSelfGreetingInstructions(persona, instructionLocale(), memoryOn)
 				: buildLaunchResponseInstructions({
 						greetingText: text ?? null,
 						reports: claimed,
@@ -3537,21 +3589,70 @@ export function createVoiceDemo(
 	 * hasn't been reviewed yet — see the comment in destroy().
 	 */
 	function fireMemoryReview() {
-		if (!transcript) return;
+		// The voice-only memory has its own, much more frequent flush (flushMemory below).
+		if (!transcript || memoryOn) return;
 		transcript.commitAssistant();
 		if (!transcript.hasReviewableContent()) {
 			transcript.clear();
 			return;
 		}
 		const turns = transcript.takeTurns();
+		// The transcript buffer can now hold far more than the server's 256 KB body cap accepts:
+		// drop the OLDEST turns until the body fits, instead of having the whole review refused.
+		const built = buildFlushBody(
+			voiceSessionId,
+			turns,
+			localDateString(),
+			HERMES_REVIEW_MAX_BODY_BYTES
+		);
+		if (!built) return;
 		void fetch('/api/memory-review', {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			credentials: 'same-origin',
-			body: JSON.stringify({ session_id: voiceSessionId, transcript: turns })
+			body: built.body
 		}).catch(() => {
 			/* background action — must never surface to the UI */
 		});
+	}
+
+	/**
+	 * Voice-only local memory: sends what has accumulated since the last flush to the server,
+	 * which condenses it into the binding's notes in the background (write-only, 202).
+	 * Unlike fireMemoryReview() it is called often and from many places: the end gestures, the
+	 * tab going hidden, the page unloading, an idle spell and a growing log. A log with too
+	 * little to review keeps accumulating (only a `final` flush discards it). Take-and-clear
+	 * happens before the request; a non-final flush the server turns away with a retryable
+	 * status (429/503) or a network error is put back at the head of the log.
+	 */
+	function flushMemory(final = false) {
+		if (!memoryOn || !transcript) return;
+		transcript.commitAssistant();
+		if (!transcript.hasReviewableContent()) {
+			if (final) transcript.clear();
+			return;
+		}
+		const turns = transcript.takeTurns();
+		const built = buildFlushBody(voiceSessionId, turns, localDateString());
+		if (!built) return;
+		void postMemoryFlush(built.body, final)
+			.then((result) => {
+				if (result === 'retry' && !final && !destroyed) transcript.restoreTurns(built.kept);
+			})
+			.catch(() => {
+				/* background action — must never surface to the UI */
+			});
+	}
+
+	/** Called after every finished turn: re-arms the idle flush and flushes early when large. */
+	function noteMemoryActivity() {
+		if (!memoryOn || !transcript || destroyed) return;
+		if (memoryIdleTimer !== null) clearTimeout(memoryIdleTimer);
+		memoryIdleTimer = setTimeout(() => {
+			memoryIdleTimer = null;
+			flushMemory();
+		}, MEMORY_IDLE_FLUSH_MS);
+		if (transcript.approxBytes() > MEMORY_SIZE_FLUSH_BYTES) flushMemory();
 	}
 
 	async function warm(): Promise<void> {
@@ -3951,6 +4052,7 @@ export function createVoiceDemo(
 			lastUserWords = { seq: userTurnSeq, text: text.slice(0, 400) };
 			client?.sendUserText(text);
 			transcript?.noteUserText(text);
+			noteMemoryActivity();
 			timeline?.add({ kind: 'user', text, via: 'text' });
 			if (riderReports.length > 0) {
 				reportTurnId = myTurn;
@@ -4007,6 +4109,7 @@ export function createVoiceDemo(
 
 	function disarmHandsfree() {
 		fireMemoryReview();
+		flushMemory();
 		handsfreeArmed = false;
 		idleCheckInSuppressed = false;
 		idleCheckInCount = 0;
@@ -4042,7 +4145,10 @@ export function createVoiceDemo(
 		// common "I'm done" gesture in hands-free — fire the same review disarmHandsfree()
 		// does. PTT shares this function for its own stop-speaking tap, which has no
 		// "end the conversation" semantics, so it's explicitly excluded here.
-		if (talkMode === 'handsfree') fireMemoryReview();
+		if (talkMode === 'handsfree') {
+			fireMemoryReview();
+			flushMemory();
+		}
 		turnId += 1;
 		clearThinkTimer();
 		endHermesBridgeUi();
@@ -4110,8 +4216,9 @@ export function createVoiceDemo(
 
 		// A mode switch abandons the in-progress conversation for review purposes — it is
 		// not one of the explicit "I'm done" gestures fireMemoryReview() hooks, so this is
-		// a plain discard, not a review trigger.
-		transcript?.clear();
+		// a plain discard, not a review trigger. With local memory on nothing is discarded: the
+		// log keeps accumulating and is flushed by the usual triggers.
+		if (!memoryOn) transcript?.clear();
 
 		turnId += 1;
 		clearThinkTimer();
@@ -4153,7 +4260,7 @@ export function createVoiceDemo(
 	function refreshInstructions() {
 		if (!client?.open) return;
 		client.updateInstructions(
-			buildHermesVoiceInstructions(instructionLocale(), persona, asyncTasksEnabled)
+			buildHermesVoiceInstructions(instructionLocale(), persona, asyncTasksEnabled, memoryOn)
 		);
 	}
 
@@ -4220,12 +4327,21 @@ export function createVoiceDemo(
 		greetingTurnId = null;
 		// Deliberate, documented v1 limitation, not an oversight: closing the tab or
 		// navigating away without using the in-app "stop" gesture (disarmHandsfree /
-		// interruptSpeaking, see fireMemoryReview()) loses that segment's transcript —
-		// there is no unload-time review here. A future iteration could explore
+		// interruptSpeaking, see fireMemoryReview()) loses that segment's transcript for the
+		// Hermes review — there is no unload-time review there. A future iteration could explore
 		// navigator.sendBeacon on unload, but that's explicitly out of scope for v1:
 		// unreliable delivery, payload-size constraints, and the added complexity
 		// isn't justified yet.
-		transcript?.clear();
+		// With local memory on, closing the session is a final flush (beacon) instead of a loss.
+		if (memoryOn) {
+			flushMemory(true);
+			if (memoryIdleTimer !== null) {
+				clearTimeout(memoryIdleTimer);
+				memoryIdleTimer = null;
+			}
+		} else {
+			transcript?.clear();
+		}
 		capture?.stop();
 		capture?.destroy();
 		capture = null;

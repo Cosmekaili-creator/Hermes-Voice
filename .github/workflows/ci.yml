@@ -47,6 +47,9 @@ jobs:
       - name: Allowlist regression script
         run: npm run test:allowlist
 
+      - name: Server-only prompts stay out of the client bundle
+        run: npm run test:bundle
+
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 

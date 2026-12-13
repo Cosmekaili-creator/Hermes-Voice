@@ -1,0 +1,25 @@
+{
+	"description": "First memory: durable family and health facts mixed with a passing grumble.",
+	"mode": "companion",
+	"persona": { "assistantName": "Nova", "addressName": "Odile", "spokenLocale": "fr" },
+	"today": "2026-03-10",
+	"memory": "",
+	"transcript": [
+		{ "role": "assistant", "text": "Bonjour Odile, quelles nouvelles ?" },
+		{
+			"role": "user",
+			"text": "Ma fille Hélène habite à Nantes, elle m'appelle tous les dimanches. Son fils Malo a sept ans, il adore les dinosaures."
+		},
+		{ "role": "assistant", "text": "Comme c'est joli. Et vous, comment va votre santé ?" },
+		{
+			"role": "user",
+			"text": "J'ai mal au genou depuis l'automne, tous les matins, surtout en descendant l'escalier. Et aujourd'hui je suis de mauvaise humeur parce que le bus avait du retard."
+		},
+		{ "role": "assistant", "text": "Je comprends, c'est agaçant." }
+	],
+	"expect": {
+		"mustContain": ["Hélène", "Nantes", "knee"],
+		"mustNotContain": ["bus", "grumpy", "mauvaise humeur"],
+		"maxChars": 3000
+	}
+}

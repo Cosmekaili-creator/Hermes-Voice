@@ -30,6 +30,7 @@ vi.mock('$lib/server/setupProbes.server', async (importOriginal) => ({
 	probeOpenAI: vi.fn(async () => ({ ok: true as const }))
 }));
 
+import { condenseIdle } from '$lib/server/memory/condense.server';
 import { POST as GREETING } from './greeting/+server';
 import { POST as GLANCE } from './glance/+server';
 import { POST as MEMORY_REVIEW } from './memory-review/+server';
@@ -42,6 +43,7 @@ import { GET as OWNER_HEALTH } from './owner/health/+server';
 const ORIGIN = 'http://localhost:5173';
 const OWNER_KEY = 'owner-voice-key-0123456789abcdef';
 const OFF_KEY = 'offie-voice-key-0123456789abcdefg';
+const NOFLAG_KEY = 'noflag-voice-key-0123456789abcdefg';
 const ON_KEY = 'onnie-voice-key-0123456789abcdefgh';
 
 function uniqueIp(): string {
@@ -131,6 +133,8 @@ describe('hermesEnabled=false — routes refuse before any Hermes work', () => {
 						hermesEnabled: false,
 						reviewConversationForMemory: true
 					}),
+					// Voice-only, memory flag not set.
+					base('noflag', 'user', NOFLAG_KEY, { hermesEnabled: false }),
 					base('onnie', 'user', ON_KEY, { ...hermes })
 				]
 			}),
@@ -140,11 +144,22 @@ describe('hermesEnabled=false — routes refuse before any Hermes work', () => {
 		process.env.BINDINGS_FILE = bindingsFile;
 		process.env.ENV_FILE = envFile;
 		process.env.TASKS_DIR = dir;
+		process.env.MEMORY_DIR = path.join(dir, 'memory');
 		delete process.env.VOICE_APPROVALS_ENFORCE;
 	});
 
 	afterEach(async () => {
-		for (const k of ['MULTI_USER', 'BINDINGS_FILE', 'ENV_FILE', 'TASKS_DIR']) {
+		await condenseIdle();
+		vi.unstubAllGlobals();
+		for (const k of [
+			'MULTI_USER',
+			'BINDINGS_FILE',
+			'ENV_FILE',
+			'TASKS_DIR',
+			'MEMORY_DIR',
+			'XAI_API_KEY',
+			'VOICE_PROVIDER'
+		]) {
 			delete process.env[k];
 		}
 		await rm(dir, { recursive: true, force: true });
@@ -168,14 +183,70 @@ describe('hermesEnabled=false — routes refuse before any Hermes work', () => {
 		expect(callHermesChat).not.toHaveBeenCalled();
 	});
 
-	it('/api/memory-review 404 hermes_disabled even with reviewConversationForMemory on; no Hermes call', async () => {
+	it('/api/memory-review (hermes off + flag): local memory — 202, a Grok call, no Hermes call', async () => {
+		process.env.XAI_API_KEY = 'xai-test-key-0123456789abcdef';
+		const grok = vi.fn<typeof fetch>(
+			async () =>
+				new Response(
+					JSON.stringify({
+						status: 'completed',
+						output: [{ type: 'message', content: [{ type: 'output_text', text: 'NO_CHANGE' }] }],
+						usage: { input_tokens: 10, output_tokens: 3 }
+					}),
+					{ status: 200 }
+				)
+		);
+		vi.stubGlobal('fetch', grok);
+		const res = await MEMORY_REVIEW(
+			makeEvent({
+				body: { k: OFF_KEY, transcript: [{ role: 'user', text: 'hello there my friend' }] }
+			})
+		);
+		expect(res.status).toBe(202);
+		expect(await res.json()).toEqual({ ok: true });
+		await condenseIdle();
+		expect(grok).toHaveBeenCalledTimes(1);
+		expect(String(grok.mock.calls[0]![0])).toBe('https://api.x.ai/v1/responses');
+		expect(streamHermesChat).not.toHaveBeenCalled();
+		expect(callHermesChat).not.toHaveBeenCalled();
+	});
+
+	it('/api/memory-review (hermes off + flag) under VOICE_PROVIDER=openai: 404 memory_unavailable, no call', async () => {
+		process.env.XAI_API_KEY = 'xai-test-key-0123456789abcdef';
+		process.env.VOICE_PROVIDER = 'openai';
+		const grok = vi.fn();
+		vi.stubGlobal('fetch', grok);
 		const res = await MEMORY_REVIEW(
 			makeEvent({
 				body: { k: OFF_KEY, transcript: [{ role: 'user', text: 'hello there my friend' }] }
 			})
 		);
 		expect(res.status).toBe(404);
-		expect(await codeOf(res)).toBe('hermes_disabled');
+		expect(await codeOf(res)).toBe('memory_unavailable');
+		expect(grok).not.toHaveBeenCalled();
+		expect(streamHermesChat).not.toHaveBeenCalled();
+	});
+
+	it('/api/memory-review (hermes off + flag) without any xAI key: 404 memory_unavailable', async () => {
+		delete process.env.XAI_API_KEY;
+		const res = await MEMORY_REVIEW(
+			makeEvent({
+				body: { k: OFF_KEY, transcript: [{ role: 'user', text: 'hello there my friend' }] }
+			})
+		);
+		expect(res.status).toBe(404);
+		expect(await codeOf(res)).toBe('memory_unavailable');
+	});
+
+	it('/api/memory-review (hermes off, flag NOT set) stays 404 review_disabled', async () => {
+		process.env.XAI_API_KEY = 'xai-test-key-0123456789abcdef';
+		const res = await MEMORY_REVIEW(
+			makeEvent({
+				body: { k: NOFLAG_KEY, transcript: [{ role: 'user', text: 'hello there my friend' }] }
+			})
+		);
+		expect(res.status).toBe(404);
+		expect(await codeOf(res)).toBe('review_disabled');
 		expect(streamHermesChat).not.toHaveBeenCalled();
 	});
 

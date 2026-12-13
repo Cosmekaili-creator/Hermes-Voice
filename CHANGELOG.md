@@ -7,8 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Per-binding `hermesEnabled: false`** (file-only, multi-user): voice-only mode without a Hermes Agent backend. No realtime tools, no tasks, glance or memory review, the model greets itself, and the row's Hermes base/key become optional. Default `true` changes nothing. See `docs/CONFIGURATION.md` and `docs/OPS.md`.
+- **Per-binding voice options** (file-only, see `docs/CONFIGURATION.md`): `xaiApiKey` (the binding's own xAI key; used exclusively, never falls back to the shared key, never reaches the browser), `customInstructions` (deployer notes appended to the realtime instructions), `idleCheckInMs` (xAI hands-free idle check-in, capped at 2 unanswered), `speechSpeed` (xAI output speed) and `spokenLocale` (pin the spoken language). Absent fields change nothing. User creation and PATCH now share one allow-list of HTTP-settable persona fields (`pickHttpPersonaFields`).
+- **Cross-session memory for voice-only bindings** (`hermesEnabled: false` + `reviewConversationForMemory: true`, xAI provider, usable key): the app keeps a compact per-binding notes file (`data/memory/<id>.md`) maintained by an xAI model from the conversation transcripts, gives it to the realtime model as a system item at every connect, and flushes transcripts on end gesture, tab hidden/closed, idle and size. Strictly validated output, per-binding serialisation and coalescing, daily request and USD caps, figures-only usage log, `GET /api/memory`, `scripts/memory-eval.mjs` offline eval harness with fixtures, and an `npm run test:bundle` check that the server-only condenser prompt stays out of the client bundle. New settings: `MEMORY_DIR`, `MEMORY_MODEL`, `MEMORY_REASONING_EFFORT`, `MEMORY_DAILY_USD_CAP`. See `docs/CONFIGURATION.md` and `docs/OPS.md`.
+
+### Changed
+
+- **`reviewConversationForMemory` on a voice-only (`hermesEnabled: false`) binding now enables the local memory above** (it used to do nothing there) and therefore starts xAI calls billed to the binding's own `xaiApiKey` or the shared `XAI_API_KEY`. `POST /api/memory-review` for such a row answers 202 (or 404 `memory_unavailable` when memory cannot apply) instead of 404 `hermes_disabled`. Rows with Hermes enabled are unchanged. With memory on, the realtime prompt no longer states that every conversation starts fresh.
+- The browser transcript buffer is larger (2,000 turns / 200,000 characters, from 200 / 12,000) so a long session is no longer silently trimmed from the start. The conversation-memory review request for Hermes-backed bindings now caps its body at about 240 KB by dropping the oldest turns, so a long session stays under the server's 256 KB limit instead of being refused.
+
 ### Security
 
+- Log redaction also masks `xai-...` API key shapes.
 - **Server-side approval backstop** (`VOICE_APPROVALS_ENFORCE`, default `users`): for non-owner bindings `/api/tasks/dispatch` and `/api/hermes` now refuse a side-effecting or model-flagged brief until the request carries a short-lived, single-use token minted for exactly that brief (409 `approval_required`). The Lounge handles this automatically and locks its “Confirm actions” toggle on where it is enforced. No change for the owner by default. This is a backstop for a well-behaved client whose side-effect detection missed the request or whose toggle is off (i.e. a prompt-injected or forgetful voice model); it does not stop a hostile scripted client holding the voice key, since a 409 without a token hands out a valid one.
 - **Explicit Hermes target allowlist**: besides the loopback/private host check, Hermes calls only go to configured `host:port` targets (`HERMES_API_BASE`, binding bases, `HERMES_ALLOWED_TARGETS`); otherwise `base_not_allowlisted`.
 - **Failed voice keys / setup tokens are logged** as `hv-auth-fail ip=<addr> scope=key` (one line per rejected request, never the credential) so fail2ban can act on them.

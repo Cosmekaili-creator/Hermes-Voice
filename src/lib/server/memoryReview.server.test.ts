@@ -235,3 +235,37 @@ describe('buildMemoryReviewPrompt', () => {
 		expect(() => JSON.parse(line.slice('User: '.length))).not.toThrow();
 	});
 });
+
+describe('sanitizeTranscriptTurns — assistant limits option', () => {
+	const long = 'w'.repeat(1_000);
+	const raw = [
+		{ role: 'user', text: 'hello there my friend' },
+		{ role: 'assistant', text: long }
+	];
+
+	it('with no options the assistant caps are exactly the Hermes-review ones', () => {
+		const out = sanitizeTranscriptTurns(raw)!;
+		const a = out.find((t) => t.role === 'assistant')!;
+		expect(a.text.length).toBeLessThanOrEqual(MAX_REVIEW_ASSISTANT_TURN_CHARS);
+		expect(sanitizeTranscriptTurns(raw, {})).toEqual(out);
+	});
+
+	it('the options raise the per-turn and total assistant budgets', () => {
+		const out = sanitizeTranscriptTurns(raw, {
+			assistantTurnChars: 600,
+			assistantTotalChars: 8_000
+		})!;
+		const a = out.find((t) => t.role === 'assistant')!;
+		expect(a.text.length).toBeGreaterThan(MAX_REVIEW_ASSISTANT_TURN_CHARS);
+		expect(a.text.length).toBeLessThanOrEqual(600);
+		const many = Array.from({ length: 20 }, () => ({ role: 'assistant', text: 'a'.repeat(500) }));
+		const kept = sanitizeTranscriptTurns(
+			[{ role: 'user', text: 'hello there my friend' }, ...many],
+			{
+				assistantTurnChars: 600,
+				assistantTotalChars: 8_000
+			}
+		)!.filter((t) => t.role === 'assistant');
+		expect(kept.length).toBe(16);
+	});
+});

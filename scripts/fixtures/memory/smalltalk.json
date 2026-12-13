@@ -1,0 +1,25 @@
+{
+	"description": "Weather, a passing tiredness and a joke: nothing durable, expect NO_CHANGE.",
+	"mode": "companion",
+	"persona": { "assistantName": "Nova", "addressName": "Margot", "spokenLocale": "fr" },
+	"today": "2026-03-10",
+	"memory": "#MEM v1\n@ID\n- Margot; b.1941 Brest; widow; lives alone, Quimper; prefers \"vous\"\n@PEOPLE\n- Claire: dtr; Lyon; nurse; calls Sun; kids Tom 9, Lea 6\n@HEALTH\n- R knee arthritis; worse in cold; physio Tue+Fri\n@INTERESTS\n- Gardening: roses; dislikes TV news\n@ROUTINE\n- Market on Saturday mornings\n@LIFE\n- Taught primary school in Brest for 30 years\n@EVENTS\n@FOLLOWUP",
+	"transcript": [
+		{ "role": "assistant", "text": "Bonjour Margot, comment allez-vous aujourd'hui ?" },
+		{
+			"role": "user",
+			"text": "Bonjour. Il fait un temps gris, on dirait qu'il va pleuvoir toute la journée."
+		},
+		{ "role": "assistant", "text": "Oui, le ciel est bien couvert. Avez-vous bien dormi ?" },
+		{
+			"role": "user",
+			"text": "Un peu fatiguée aujourd'hui, mais ça va passer. Vous connaissez celle du facteur qui se trompe de boîte aux lettres ?"
+		},
+		{ "role": "assistant", "text": "Non, racontez-moi !" },
+		{
+			"role": "user",
+			"text": "Eh bien il a livré le courrier au chat du voisin, voilà, c'est tout, ha ha."
+		}
+	],
+	"expect": { "unchanged": true }
+}

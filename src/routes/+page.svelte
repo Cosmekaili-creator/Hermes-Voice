@@ -30,6 +30,7 @@
 		isOwner={data.isOwner}
 		asyncTasksEnabled={data.asyncTasksEnabled}
 		approvalsMandatory={data.approvalsMandatory}
+		memoryEnabled={data.memoryEnabled}
 		timelineScope={data.timelineScope}
 	/>
 {:else}

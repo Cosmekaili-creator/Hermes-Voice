@@ -1,5 +1,5 @@
 import { resolveVoiceTools } from '$lib/voice/tools';
-import { userTextItem } from '../items';
+import { systemTextItem, userTextItem } from '../items';
 import { PCM_RATE } from '../pcm';
 import type {
 	InputTranscription,
@@ -7,6 +7,7 @@ import type {
 	RealtimeClientHandlers,
 	RealtimeClientOptions,
 	RealtimeServerEvent,
+	SystemContextResult,
 	WireTurnDetection
 } from '../types';
 import {
@@ -96,6 +97,25 @@ export function createRealtimeClient(
 	let connectGeneration = 0;
 	let cachedInstructions = '';
 	let cachedTurnDetection: WireTurnDetection = null;
+	/** The system-context item in flight (at most one), awaiting `conversation.item.added`. */
+	let pendingSystem: {
+		resolve: (r: SystemContextResult) => void;
+		timer: ReturnType<typeof setTimeout>;
+	} | null = null;
+
+	/** When the last system-context item was sent: an error naming it may arrive after our wait. */
+	let systemSentAt = 0;
+	const SYSTEM_ERROR_WINDOW_MS = 5000;
+	/** Set once the provider rejected a system item on this client: later sends answer 'error'. */
+	let systemRejected = false;
+
+	function settleSystem(result: SystemContextResult) {
+		const p = pendingSystem;
+		if (!p) return;
+		pendingSystem = null;
+		clearTimeout(p.timer);
+		p.resolve(result);
+	}
 	const model = options.model?.trim() || DEFAULT_MODEL;
 	const voice = options.voice?.trim() || DEFAULT_VOICE;
 	const inputTranscription: InputTranscription | null = options.inputTranscription ?? null;
@@ -123,6 +143,7 @@ export function createRealtimeClient(
 
 	function close() {
 		ready = false;
+		settleSystem('timeout');
 		const sock = ws;
 		ws = null;
 		if (sock) {
@@ -201,6 +222,35 @@ export function createRealtimeClient(
 					return;
 				}
 
+				// A system-context item the provider refuses answers with an `error` that names the
+				// rejected event type (no client event_id is echoed). That is a harmless loss of the
+				// notes, not a dead session: settle the pending item and keep it away from onEvent /
+				// onError, which would fail and reconnect the whole session.
+				if (
+					(pendingSystem || Date.now() - systemSentAt < SYSTEM_ERROR_WINDOW_MS) &&
+					event.type === 'error' &&
+					typeof event.error?.message === 'string' &&
+					event.error.message.includes('conversation.item.create')
+				) {
+					console.warn('Hermes Voice: provider rejected the cross-session notes item');
+					systemRejected = true;
+					systemSentAt = 0;
+					settleSystem('error');
+					// The per-page breaker lives outside this (per-connect) client; it must hear about a
+					// rejection even when it arrives after the caller stopped waiting.
+					handlers.onSystemRejected?.();
+					return;
+				}
+				if (
+					pendingSystem &&
+					event.type === 'conversation.item.added' &&
+					(event.item as { role?: unknown } | undefined)?.role === 'system'
+				) {
+					// Confirmed: an identically worded error later is a normal error again.
+					systemSentAt = 0;
+					settleSystem('ok');
+				}
+
 				handlers.onEvent?.(event);
 
 				if (event.type === 'session.updated') {
@@ -233,6 +283,7 @@ export function createRealtimeClient(
 				clearTimeout(timeout);
 				ready = false;
 				if (ws === sock) ws = null;
+				settleSystem('timeout');
 				handlers.onClose?.(closeEv);
 				if (!settled) {
 					fail(closeEv.reason || 'websocketClosed');
@@ -283,6 +334,17 @@ export function createRealtimeClient(
 		sendUserText(text: string) {
 			if (!ready) return;
 			send({ type: 'conversation.item.create', item: userTextItem(text) });
+		},
+		sendSystemContext(text: string, timeoutMs = 1500) {
+			if (systemRejected || !ws || ws.readyState !== WebSocket.OPEN || !ready) {
+				return Promise.resolve('error');
+			}
+			settleSystem('timeout');
+			systemSentAt = Date.now();
+			return new Promise<SystemContextResult>((resolve) => {
+				pendingSystem = { resolve, timer: setTimeout(() => settleSystem('timeout'), timeoutMs) };
+				send({ type: 'conversation.item.create', item: systemTextItem(text) });
+			});
 		},
 		respond(response?: Record<string, unknown>) {
 			send(

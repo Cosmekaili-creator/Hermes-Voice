@@ -3,6 +3,7 @@ import type { PageServerLoad } from './$types';
 import { getActiveProvider, getAsyncTasksEnabled } from '$lib/providers/active.server';
 import { approvalsMandatoryFor } from '$lib/server/approvalGate.server';
 import { grantSessionCookie, resolveBinding } from '$lib/server/auth';
+import { localMemoryEnabled } from '$lib/server/memory/store.server';
 import { getSetupMode } from '$lib/server/setupMode.server';
 
 export const load: PageServerLoad = async (event) => {
@@ -17,6 +18,10 @@ export const load: PageServerLoad = async (event) => {
 		grantSessionCookie(event, binding.voiceKey);
 	}
 
+	// Local cross-session memory (voice-only bindings): ONE server-side verdict, shipped as a
+	// boolean — the browser never re-derives it from persona/provider/key (docs/CONFIGURATION.md).
+	const memoryEnabled = binding ? localMemoryEnabled(binding) : false;
+
 	// All non-secret: `provider`/`setupMode`/`asyncTasksEnabled` are ops-level (not per-user),
 	// and setupMode is already exposed unauthenticated via GET /api/setup/status, so this
 	// adds no new disclosure. Used by the settings pill/gear (chunk A) and the locked
@@ -28,6 +33,7 @@ export const load: PageServerLoad = async (event) => {
 		isOwner: binding?.role === 'owner',
 		// Server enforces approvals for this binding — the Lounge can't switch them off.
 		approvalsMandatory: binding ? approvalsMandatoryFor(binding) : false,
+		memoryEnabled,
 		setupMode: getSetupMode(),
 		asyncTasksEnabled: getAsyncTasksEnabled(),
 		// Opaque per-binding id for client-side storage scoping (timeline) — a hash, so the

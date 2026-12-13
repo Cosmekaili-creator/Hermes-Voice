@@ -93,6 +93,31 @@ curl -sS http://127.0.0.1:4331/health
 
 Put host nginx (or [deploy/nginx-example.conf](../deploy/nginx-example.conf)) in front with `ORIGIN=https://your.domain`. Hermes sidecars in the compose file are **commented examples only** — pin and operate them yourself.
 
+## Running a binding without Hermes
+
+A binding with `"hermesEnabled": false` needs no Hermes profile, port or key (see [CONFIGURATION.md](CONFIGURATION.md#running-a-binding-without-hermes-hermesenabled-false-opt-in-per-binding)), so it does not add to the N-profiles cost above.
+
+1. Deploy a build that knows the field **first**. An older build ignores the flag, and its owner PATCH rewrites `data/bindings.json` without it.
+2. Back up `data/bindings.json` (before this phase and again before step 5), then set the flag with an atomic edit that writes a JSON boolean, as the user that owns the file (mode `600`; the `umask` keeps the temp file private), e.g. `(umask 077; jq '(.users[] | select(.id=="<id>")) += {hermesEnabled: false}' bindings.json > bindings.json.new) && mv bindings.json.new bindings.json`. Keep the Hermes base/key in the row until the backend is gone for good (rollback = set the flag back to `true`).
+3. The file is re-read per request, but the persona is captured at page load: reload the Lounge on each device.
+4. Check `jq '.users[].hermesEnabled' bindings.json` prints `false`/`true` booleans (not strings or `null`) and that `/owner/health` shows the binding as "Not used".
+5. Only after the backend is stopped and you have signed off, and after re-running the `jq '.users[].hermesEnabled'` check from step 4 (it must print boolean `false` for every row you are about to strip), optionally remove `hermesApiBase`/`hermesApiKey`/`hermesSessionKey` from the off rows and the `HERMES_*` lines from `.env`, then restart.
+
+Expected consequences once the backend is removed: the owner Settings "Test Hermes" button and `/api/setup/test/hermes` fail (they probe the single env/owner Hermes target), and the per-user probe answers `hermes_disabled` for off rows.
+
+## Voice-only memory
+
+For `hermesEnabled: false` rows with `reviewConversationForMemory: true` (xAI provider; see [CONFIGURATION.md](CONFIGURATION.md#local-memory-for-voice-only-bindings-hermesenabled-false--reviewconversationformemory)), the app keeps a notes file per binding. The `ReadWritePaths` of the shipped unit already cover `data/`.
+
+- Read: `cat data/memory/<id>.md` (a short telegraphic file; mode `600`).
+- Cost: `jq -s 'map(.cost_usd)|add' data/usage/<id>.jsonl`; today only: add `select(.ts|startswith("YYYY-MM-DD"))`. Failures and refusals: `jq -c 'select(.outcome|startswith("rejected") or startswith("error"))' data/usage/<id>.jsonl`. The usage file holds figures only, never text.
+- Cost caveat: a call that times out is logged with cost 0 although xAI may still have billed it, so `MEMORY_DAILY_USD_CAP` can rarely undercount spend; check the xAI console for the real figure.
+- Logs: one `hv-memory binding=<id> outcome=... in=... out=... usd=...` line per call (never any transcript or memory text); `hv-memory warning ... 3 consecutive rejected/failed runs` means the model keeps producing unusable files: look at `<id>.md.rejected` and consider `MEMORY_MODEL` / `MEMORY_REASONING_EFFORT`.
+- Reset or delete a user's memory: `rm data/memory/<id>.md data/memory/<id>.md.prev data/memory/<id>.md.rejected`. Restore the previous version: `mv data/memory/<id>.md.prev data/memory/<id>.md`. Hand-editing `<id>.md` is fine (keep the `#MEM v1` header and the section headers); an edit that removes much of the durable content may be refused the next time the model rewrites it.
+- Backup: `data/memory/` and `data/usage/` alongside `data/bindings.json`. A lost memory only means the assistant starts learning again.
+- Tuning the prompt/validator: `XAI_API_KEY=<your own key> node scripts/memory-eval.mjs [--runs N] [fixture.json ...]` (fixtures in `scripts/fixtures/memory/`; `--dry-run` prints the requests without a key). It spends real money on the key you give it, so use your own, never a client's.
+- Turning it off for a user: set `reviewConversationForMemory` to `false` (the notes file is kept, nothing reads it).
+
 ## Backup
 
 Back up together: `.env` (mode `600`) and `data/bindings.json` (or `BINDINGS_FILE`). Losing either breaks Lounge auth or Hermes routing.
@@ -101,3 +126,11 @@ Back up together: `.env` (mode `600`) and `data/bindings.json` (or `BINDINGS_FIL
 
 - [deploy/README.md](../deploy/README.md) — systemd / rsync install
 - [CONFIGURATION.md](CONFIGURATION.md) — env vars and multi-user table
+
+## Per-binding xAI key and voice options
+
+The fields described under [Per-binding voice options](CONFIGURATION.md#per-binding-voice-options-file-only) are set by editing `data/bindings.json`. As for `hermesEnabled`: deploy a build that knows them first, back up the file, and use an atomic edit as the file's owner (mode `600`), for example:
+
+`(umask 077; jq '(.users[] | select(.id=="<id>")) += {xaiApiKey: "xai-REPLACE_ME", idleCheckInMs: 30000}' bindings.json > bindings.json.new) && mv bindings.json.new bindings.json`
+
+Keep the key out of shell history (read it from a file or a prompt, not the command line). Users must reload the Lounge to pick up persona fields. Verify with `/owner/users` (shows only "set" and the last four characters) and by starting a session. Rollback = remove the field.

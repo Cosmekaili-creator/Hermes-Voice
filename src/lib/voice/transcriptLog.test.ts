@@ -226,3 +226,49 @@ describe('createTranscriptLog', () => {
 		expect(log.takeTurns()).toEqual([]);
 	});
 });
+
+describe('memory flush helpers', () => {
+	it('userChars counts only the user side', () => {
+		const log = createTranscriptLog();
+		log.noteUserText('hello there');
+		log.appendAssistantDelta('hi back to you');
+		log.commitAssistant();
+		expect(log.userChars()).toBe('hello there'.length);
+	});
+
+	it('approxBytes counts UTF-8 bytes plus per-turn overhead (accents and emoji weigh more)', () => {
+		const ascii = createTranscriptLog();
+		ascii.noteUserText('aaaa');
+		const accented = createTranscriptLog();
+		accented.noteUserText('éééé');
+		const emoji = createTranscriptLog();
+		emoji.noteUserText('😀');
+		expect(accented.approxBytes() - ascii.approxBytes()).toBe(4);
+		expect(emoji.approxBytes() - createTranscriptLog().approxBytes()).toBe(4 + 30);
+		expect(createTranscriptLog().approxBytes()).toBe(0);
+	});
+
+	it('restoreTurns puts a refused flush back at the HEAD, ahead of newer turns', () => {
+		const log = createTranscriptLog();
+		log.noteUserText('first thing said');
+		log.appendAssistantDelta('first reply');
+		log.commitAssistant();
+		const taken = log.takeTurns();
+		log.noteUserText('second thing said');
+		log.restoreTurns(taken);
+		expect(log.takeTurns().map((t) => t.text)).toEqual([
+			'first thing said',
+			'first reply',
+			'second thing said'
+		]);
+	});
+
+	it('a flush with too little to review keeps accumulating (nothing is discarded)', () => {
+		const log = createTranscriptLog();
+		log.noteUserText('short');
+		expect(log.hasReviewableContent()).toBe(false);
+		log.noteUserText('x'.repeat(MIN_REVIEW_USER_CHARS));
+		expect(log.hasReviewableContent()).toBe(true);
+		expect(log.takeTurns()).toHaveLength(2);
+	});
+});

@@ -1,0 +1,19 @@
+{
+	"description": "An old FOLLOWUP is pruned deterministically; an answered one is removed by the model.",
+	"mode": "companion",
+	"persona": { "assistantName": "Nova", "addressName": "Simone", "spokenLocale": "fr" },
+	"today": "2026-03-10",
+	"memory": "#MEM v1\n@ID\n- Simone; b.1948; lives in Lille\n@PEOPLE\n- Paul: son; Lyon; engineer\n@HEALTH\n@INTERESTS\n@ROUTINE\n@LIFE\n@EVENTS\n@FOLLOWUP\n- 2026-02-01 dentist -> ask how it went\n- 2026-03-05 eye exam -> ask result",
+	"transcript": [
+		{ "role": "assistant", "text": "Bonjour Simone, comment s'est passé votre examen de la vue ?" },
+		{
+			"role": "user",
+			"text": "Très bien, tout est normal, et j'ai de nouvelles lunettes, elles sont vertes."
+		},
+		{ "role": "assistant", "text": "Voilà une bonne nouvelle !" }
+	],
+	"expect": {
+		"mustNotContain": ["dentist", "eye exam ->"],
+		"maxChars": 3000
+	}
+}

@@ -11,8 +11,13 @@ export type TranscriptRole = 'user' | 'assistant';
 export type TranscriptTurn = { role: TranscriptRole; text: string };
 
 export const MAX_TURN_CHARS = 2_000;
-export const MAX_TRANSCRIPT_TURNS = 200;
-export const MAX_TRANSCRIPT_CHARS = 12_000;
+// The old 200 turns / 12,000 characters silently evicted the OLDEST turns of a long session
+// (FIFO, see enforceCaps below) before they ever reached the server, with no error or signal
+// anywhere. The voice-only memory flushes early at MEMORY_SIZE_FLUSH_BYTES (voice/memoryClient.ts),
+// which is above the old cap, so the buffer must hold at least that much. These are plain-text
+// buffers in browser memory; the larger caps cost nothing in practice.
+export const MAX_TRANSCRIPT_TURNS = 2_000;
+export const MAX_TRANSCRIPT_CHARS = 200_000;
 export const MIN_REVIEW_USER_CHARS = 80;
 
 /** Sentinel key for a user utterance whose transcription event has no `item_id` yet. */
@@ -59,6 +64,23 @@ export function readUserTranscriptEvent(
 	const itemId = event.item_id;
 	const key = typeof itemId === 'string' && itemId ? itemId : PENDING_USER_KEY;
 	return { key, text, mode };
+}
+
+/** JSON overhead per turn in a flush body (`{"role":"assistant","text":""},`). */
+const TURN_OVERHEAD_BYTES = 30;
+
+function utf8Length(text: string): number {
+	let bytes = 0;
+	for (let i = 0; i < text.length; i++) {
+		const c = text.charCodeAt(i);
+		if (c < 0x80) bytes += 1;
+		else if (c < 0x800) bytes += 2;
+		else if (c >= 0xd800 && c <= 0xdbff) {
+			bytes += 4; // surrogate pair: counted once, the low half is skipped
+			i += 1;
+		} else bytes += 3;
+	}
+	return bytes;
 }
 
 function truncateTurn(text: string): string {
@@ -165,6 +187,38 @@ export function createTranscriptLog() {
 		return hasUser && userChars >= MIN_REVIEW_USER_CHARS;
 	}
 
+	/** Total characters the user has said in the log (what the server's growth guard sees). */
+	function userChars(): number {
+		let sum = 0;
+		for (const slot of order) if (slot.role === 'user') sum += slot.text.length;
+		return sum;
+	}
+
+	/**
+	 * Rough size of the log as it would travel in a request: UTF-8 bytes of every turn plus a
+	 * fixed per-turn JSON overhead. Used to decide when to flush early; the exact byte cap of a
+	 * request body is enforced separately where the body is built (voice/memoryClient.ts).
+	 */
+	function approxBytes(): number {
+		let sum = assistantBuffer.length;
+		for (const slot of order) sum += utf8Length(slot.text) + TURN_OVERHEAD_BYTES;
+		return sum;
+	}
+
+	/**
+	 * Puts previously taken turns back at the HEAD of the log (a flush the server refused with
+	 * a retryable status, e.g. 429/503 or a dropped connection). Newer content stays after them.
+	 */
+	function restoreTurns(turns: TranscriptTurn[]): void {
+		const restored: Slot[] = turns.map((t) => ({
+			role: t.role,
+			text: truncateTurn(t.text),
+			key: `restored-${resolvedCounter++}`
+		}));
+		order = [...restored, ...order];
+		enforceCaps();
+	}
+
 	function clear(): void {
 		order = [];
 		userSlots.clear();
@@ -185,6 +239,9 @@ export function createTranscriptLog() {
 		commitAssistant,
 		takeTurns,
 		hasReviewableContent,
+		userChars,
+		approxBytes,
+		restoreTurns,
 		clear
 	};
 }

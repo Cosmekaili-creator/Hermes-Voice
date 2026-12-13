@@ -11,3 +11,13 @@ export function userTextItem(text: string): Record<string, unknown> {
 		content: [{ type: 'input_text', text }]
 	};
 }
+
+/** System-role context item (e.g. cross-session notes). Not a turn: the provider does not
+ * respond to it, and it stays in the conversation for the rest of the realtime session. */
+export function systemTextItem(text: string): Record<string, unknown> {
+	return {
+		type: 'message',
+		role: 'system',
+		content: [{ type: 'input_text', text }]
+	};
+}

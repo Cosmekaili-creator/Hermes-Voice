@@ -7,12 +7,15 @@ import {
 	MAX_REVIEW_BODY_BYTES,
 	MEMORY_REVIEW_SYSTEM_PROMPT,
 	MEMORY_REVIEW_TIMEOUT_MS,
+	rememberReview,
 	reviewAllowedTools,
 	reviewTripwireMode,
 	sanitizeToolName,
+	seenRecently,
 	sanitizeTranscriptTurns,
 	transcriptFingerprint
 } from '$lib/server/memoryReview.server';
+import { handleLocalMemoryFlush } from '$lib/server/memory/route.server';
 import { assertSameOrigin } from '$lib/server/origin.server';
 import { enforcePrincipalRateLimit, enforceRateLimit, RATE } from '$lib/server/rateLimit.server';
 
@@ -41,31 +44,6 @@ function endReview(bindingId: string): void {
 	}
 }
 
-/** How long an identical transcript is remembered, per binding (replay dedupe). */
-const REPLAY_WINDOW_MS = 24 * 60 * 60_000;
-const MAX_REPLAY_ENTRIES = 2_000;
-const recentReviews = new Map<string, number>();
-
-/** True when this binding already had this exact transcript reviewed inside the window. */
-function seenRecently(bindingId: string, fingerprint: string, now: number): boolean {
-	const expiresAt = recentReviews.get(`${bindingId}:${fingerprint}`);
-	return expiresAt !== undefined && expiresAt > now;
-}
-
-function rememberReview(bindingId: string, fingerprint: string, now: number): void {
-	if (recentReviews.size >= MAX_REPLAY_ENTRIES) {
-		for (const [k, exp] of recentReviews) {
-			if (exp <= now) recentReviews.delete(k);
-		}
-		// Still full of live entries: drop the oldest-inserted.
-		for (const k of recentReviews.keys()) {
-			if (recentReviews.size < MAX_REPLAY_ENTRIES) break;
-			recentReviews.delete(k);
-		}
-	}
-	recentReviews.set(`${bindingId}:${fingerprint}`, now + REPLAY_WINDOW_MS);
-}
-
 /**
  * Opt-in conversation-memory review (see VoicePersona.reviewConversationForMemory).
  * Mirrors /api/greeting's structure, with load-bearing differences:
@@ -89,6 +67,8 @@ function rememberReview(bindingId: string, fingerprint: string, now: number): vo
  *   a 24 h replay dedupe (an identical transcript is acknowledged and ignored). The
  *   review uses the streaming Hermes call so a tool tripwire can see which tools the
  *   agent starts (see memoryReview.server.ts) — still write-only, reply discarded.
+ * - A binding WITHOUT a Hermes backend takes the local-memory branch instead (see
+ *   memory/route.server.ts); nothing below it runs for such a binding.
  *
  * Never logs transcript content — the only line this route logs is the tripwire's
  * `tool_blocked` (binding id + sanitised tool name), beyond what the Hermes client's own
@@ -127,9 +107,11 @@ export const POST: RequestHandler = async (event) => {
 		// Indistinguishable from a nonexistent route for bindings without this enabled.
 		return json({ ok: false, code: 'review_disabled' }, { status: 404 });
 	}
-	// No Hermes backend: nothing below (the Hermes review call) may run.
+	// No Hermes backend: nothing below (the Hermes review call) may run. With the flag on, a
+	// voice-only binding keeps its own local memory instead — see handleLocalMemoryFlush
+	// (memory/route.server.ts), which answers 404 when that is not available for the binding.
 	if (hermesOff(binding)) {
-		return json({ ok: false, code: 'hermes_disabled' }, { status: 404 });
+		return handleLocalMemoryFlush(event, binding, body);
 	}
 
 	const rawTranscript =
