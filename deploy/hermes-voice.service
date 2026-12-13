@@ -36,7 +36,7 @@ Environment=SHUTDOWN_TIMEOUT=10
 # plan) — enabling this before that is true means the first restart click takes the
 # service down with no auto-recovery.
 # Environment=ALLOW_SELF_RESTART=1
-# Adjust Node path to your install
+# Adjust Node path to your install. Requires Node.js 22.17+ (Debian 13's /usr/bin/node is 20).
 ExecStart=/usr/bin/node /opt/hermes-voice/build/index.js
 # Restart=always (not on-failure): required for the self-restart feature, whose
 # mechanism is a clean SIGTERM -> graceful shutdown -> exit(0), which Restart=on-failure

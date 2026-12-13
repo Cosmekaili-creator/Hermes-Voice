@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Server settings are read from `process.env` only (the legacy `$env/dynamic/private` fallback is gone in SvelteKit 3; values were already read from `process.env` first).
+- Server settings are read from `process.env` only (the legacy `$env/dynamic/private` fallback is gone in SvelteKit 3; values were already read from `process.env` first; `npm run dev` now loads `.env` through Node's `--env-file-if-exists`, since SvelteKit 3 no longer passes it to `process.env`).
 - **`reviewConversationForMemory` on a voice-only (`hermesEnabled: false`) binding now enables the local memory above** (it used to do nothing there) and therefore starts xAI calls billed to the binding's own `xaiApiKey` or the shared `XAI_API_KEY`. `POST /api/memory-review` for such a row answers 202 (or 404 `memory_unavailable` when memory cannot apply) instead of 404 `hermes_disabled`. Rows with Hermes enabled are unchanged. With memory on, the realtime prompt no longer states that every conversation starts fresh.
 - The browser transcript buffer is larger (2,000 turns / 200,000 characters, from 200 / 12,000) so a long session is no longer silently trimmed from the start. The conversation-memory review request for Hermes-backed bindings now caps its body at about 240 KB by dropping the oldest turns, so a long session stays under the server's 256 KB limit instead of being refused.
 
