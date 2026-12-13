@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-13
+
+Voice-only mode, per-binding voice options, cross-session memory, and a move to SvelteKit 3 that clears every `npm audit` finding.
+
 ### Upgrade notes
 
+- **`reviewConversationForMemory: true` on a voice-only binding now turns on the local memory** and starts xAI calls billed to the binding's own `xaiApiKey` (or the shared `XAI_API_KEY`). It used to do nothing there: check your rows before upgrading.
 - **Node.js 22.17+ is now required** (was 20+; 24 recommended). Rebuild from a clean `npm ci`. adapter-node 6 serves static files only for GET/HEAD and only files present at build time.
 
 ### Added
@@ -27,6 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Dependency security upgrade**: SvelteKit 3.5 (from 2.70; fixes GHSA-3r8g-jcqq-3p5j, GHSA-6cf5-gc4q-fm3x, GHSA-pfhg-q3qv-9q6r and GHSA-27mw-82g8-phjj, none reachable here: the app uses no remote functions, `use:enhance` or prerendering), adapter-node 6, Vite 8.4, Vitest 4.1.12, and refreshed cross-spawn, source-map-js, minimatch and postcss-selector-parser. `npm audit` is clean.
 - Log redaction also masks `xai-...` API key shapes.
+
+## [1.0.0] — 2026-10-21
+
+Security hardening release.
+
+### Security
+
 - **Server-side approval backstop** (`VOICE_APPROVALS_ENFORCE`, default `users`): for non-owner bindings `/api/tasks/dispatch` and `/api/hermes` now refuse a side-effecting or model-flagged brief until the request carries a short-lived, single-use token minted for exactly that brief (409 `approval_required`). The Lounge handles this automatically and locks its “Confirm actions” toggle on where it is enforced. No change for the owner by default. This is a backstop for a well-behaved client whose side-effect detection missed the request or whose toggle is off (i.e. a prompt-injected or forgetful voice model); it does not stop a hostile scripted client holding the voice key, since a 409 without a token hands out a valid one.
 - **Explicit Hermes target allowlist**: besides the loopback/private host check, Hermes calls only go to configured `host:port` targets (`HERMES_API_BASE`, binding bases, `HERMES_ALLOWED_TARGETS`); otherwise `base_not_allowlisted`.
 - **Failed voice keys / setup tokens are logged** as `hv-auth-fail ip=<addr> scope=key` (one line per rejected request, never the credential) so fail2ban can act on them.
@@ -209,6 +221,9 @@ The Lounge redesign and a full security-hardening pass. Also the first tagged re
 
 - First public release: Lazic Lounge press-to-talk UI, xAI realtime voice, Hermes `ask_hermes` bridge, URL-key auth, example systemd / nginx deploy
 
+[Unreleased]: https://github.com/Cosmekaili-creator/Hermes-Voice/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Cosmekaili-creator/Hermes-Voice/compare/V1.0...v1.1.0
+[1.0.0]: https://github.com/Cosmekaili-creator/Hermes-Voice/compare/0.9.0...V1.0
 [0.9.0]: https://github.com/Cosmekaili-creator/Hermes-Voice/compare/0.7.0...0.9.0
 [0.6.0]: https://github.com/Cosmekaili-creator/Hermes-Voice/compare/0.5.0...0.6.0
 [0.5.0]: https://github.com/Cosmekaili-creator/Hermes-Voice/compare/0.4.0...0.5.0
