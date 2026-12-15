@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The xAI ephemeral client-secret TTL is now 60 seconds** (was 300). Sessions outlive their secret (it is only checked at the WebSocket handshake), so a short TTL costs nothing and shrinks the window in which a leaked secret is usable.
+- **The screen wake lock is held only during a conversation** (hands-free armed, or a turn in progress) instead of whenever the page is open, and is released when the connection is paused.
+
+### Fixed
+
+- **A conversation is no longer reset when the ephemeral token ages.** An open and ready realtime connection is reused regardless of how old its token is, and the page no longer re-mints tokens in the background while the socket is healthy.
+- **Benign provider errors no longer force a reconnect.** Server `error` events (an empty push-to-talk commit, a cancel with nothing to cancel, a response collision) are routed as events: only a real transport failure closes and reconnects, and a run of repeated non-benign errors escalates to one automatic reconnect.
+- **An orphan-connect guard** stops a connect that was abandoned meanwhile (reconnect attempt timed out, manual reconnect, tab closed) from installing a stale live session late.
+- **A clearer error when the provider refuses the session setup** ("The voice service refused this assistant's setup (instructions too long?)"), instead of a generic failure, and the automatic reconnect no longer resends the same refused setup in a loop (manual Reconnect still works). A soft console warning (sizes only) is logged for unusually large instructions.
+
+### Added
+
+- **Idle, hidden and away connection close**: the realtime connection is closed after 3 minutes of quiet, shortly after the tab is hidden (a few seconds of grace first), or after 5 minutes of silence in hands-free mode. The page shows "Paused — tap to continue" (English, French and Spanish) and reconnects on the next tap, key press or return to the tab. Cross-session memory is flushed before closing.
+- **A liveness check on return**: after a short hide the connection is kept, and a quick check reconnects only if the server has gone quiet; a longer hide reconnects.
+- **Battery**: when the connection is paused, the microphone is released and the audio context is suspended; both are resumed on the next gesture.
+
 ## [1.1.0] — 2026-12-13
 
 Voice-only mode, per-binding voice options, cross-session memory, and a move to SvelteKit 3 that clears every `npm audit` finding.
