@@ -155,6 +155,8 @@ class VoiceRawError extends Error {
 }
 
 const THINK_TIMEOUT_MS = 18000;
+/** ensureAudio: max wait for AudioContext.resume() (a resume outside a gesture can hang forever). */
+const AUDIO_RESUME_TIMEOUT_MS = 3000;
 const HERMES_BRIDGE_TIMEOUT_MS = 150_000;
 const WAIT_TICK_MS = 1000;
 const WAIT_PHRASE_EVERY_TICKS = 4;
@@ -1586,7 +1588,9 @@ export function createVoiceDemo(
 	 * a mint/warm first would lose the activation). Fire-and-forget: ensureAudio() awaits it again.
 	 */
 	function resumeAudioInGesture() {
-		if (audioCtx?.state === 'suspended' && !lifecycle.suspended) {
+		// Any non-closed state: ctx.suspend() may be pending while state still reads 'running', and
+		// iOS reports 'interrupted'. resume() on a running ctx is a harmless no-op.
+		if (audioCtx && audioCtx.state !== 'closed' && !lifecycle.suspended) {
 			audioCtx.resume().catch(() => {
 				/* ensureAudio() retries and surfaces failures */
 			});
@@ -1607,8 +1611,28 @@ export function createVoiceDemo(
 				audioCtx = new AudioContext();
 			}
 		}
-		if (audioCtx.state === 'suspended') {
-			await audioCtx.resume();
+		if (audioCtx.state !== 'running') {
+			const ctx = audioCtx;
+			const suspendsBefore = suspendCount;
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const timedOut = new Promise<'timeout'>((resolve) => {
+				timer = setTimeout(() => resolve('timeout'), AUDIO_RESUME_TIMEOUT_MS);
+			});
+			const resumed = ctx.resume().then(() => 'ok' as const);
+			resumed.catch(() => {
+				/* a late rejection after the timeout is already reported */
+			});
+			try {
+				const result = await Promise.race([resumed, timedOut]);
+				if (result === 'timeout') throw new VoiceAppError('error.couldNotStart', true);
+			} finally {
+				clearTimeout(timer);
+			}
+			if (suspendCount !== suspendsBefore || lifecycle.suspended) {
+				// A suspend landed while resuming: do not leave the ctx running while suspended.
+				void ctx.suspend().catch(() => {});
+				throw new SupersededError();
+			}
 		}
 		if (!playback) {
 			playback = createPlayback(audioCtx);
