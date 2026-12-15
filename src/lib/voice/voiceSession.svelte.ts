@@ -26,13 +26,20 @@ import {
 } from './instructions';
 import {
 	createConnectionLifecycle,
+	HIDDEN_GRACE_MS,
 	type LifecycleListener,
 	type LifecycleSnapshot,
 	type SuspendReason
 } from './connectionLifecycle';
 import { createConnectEpoch, isSupersededError, SupersededError } from './connectEpoch';
 import { instructionsSizeWarning } from './instructionsBudget';
-import { isTokenUsable, planRealtimeConnect, shouldWarmRecheck } from './connectionPolicy';
+import {
+	isConnectionStale,
+	isTokenUsable,
+	planRealtimeConnect,
+	shouldWarmRecheck,
+	VISIBLE_LIVENESS_CHECK_MS
+} from './connectionPolicy';
 import { PROVIDER_PCM_RATE } from './pcm';
 import {
 	classifyResponseCreated,
@@ -62,9 +69,9 @@ import {
 	isBenignCancelError,
 	isBenignEmptyCommit,
 	isBenignResponseCollision,
-	isLikelyInstructionsRejection,
 	isOffline,
 	looksLikeVoiceFieldError,
+	nextInstructionsRejectionStreak,
 	sessionErrorForStatus,
 	transportErrorCode
 } from './sessionErrors';
@@ -488,6 +495,11 @@ export function createVoiceDemo(
 	/** Server `error` events are non-fatal for the socket (they arrive via onEvent only); this
 	 * escalates a run of non-benign ones to an automatic reconnect. */
 	const errorStorm = createErrorStormGuard();
+	/** Consecutive instructions-rejection-looking connect failures (see nextInstructionsRejectionStreak). */
+	let instructionsRejectionStreak = 0;
+	/** Time of the latest server event of any kind (or the successful connect): liveness check. */
+	let lastServerEventAt = 0;
+	let livenessTimer: ReturnType<typeof setTimeout> | null = null;
 	/** RT-6: abandoning connects (timed-out reconnect attempt, manual reconnect, destroy) must not
 	 * leave a late-finishing connect installing an orphan live session — see connectEpoch.ts. */
 	const epoch = createConnectEpoch();
@@ -850,8 +862,26 @@ export function createVoiceDemo(
 		}
 	}
 
-	/** Below this, a brief desktop alt-tab shouldn't force a reconnect on a healthy connection. */
-	const BACKGROUND_SUSPECT_MS = 4000;
+	/** Hidden at least this long (the lifecycle grace): the connection is suspect, reconnect. A shorter
+	 * hide gets a cheap liveness check instead (see armLivenessCheck). */
+	const BACKGROUND_SUSPECT_MS = HIDDEN_GRACE_MS;
+	function clearLivenessTimer() {
+		if (livenessTimer !== null) {
+			clearTimeout(livenessTimer);
+			livenessTimer = null;
+		}
+	}
+	/** Short hide: shortly after becoming visible, recover only if the server went quiet (no event,
+	 * not even xAI's ~10 s ping, for LIVENESS_STALE_MS). */
+	function armLivenessCheck() {
+		clearLivenessTimer();
+		livenessTimer = setTimeout(() => {
+			livenessTimer = null;
+			if (destroyed || lifecycle.suspended) return;
+			if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+			if (client && isConnectionStale(lastServerEventAt, Date.now())) recoverConnection();
+		}, VISIBLE_LIVENESS_CHECK_MS);
+	}
 	let hiddenSince: number | null = null;
 
 	/**
@@ -920,6 +950,7 @@ export function createVoiceDemo(
 		// the realtime connection itself, not the task stream.
 		if (document.visibilityState === 'hidden') {
 			stopTaskStream();
+			clearLivenessTimer();
 			hiddenSince = Date.now();
 			// Locked phone / app switch: the page may never come back, so send what we have.
 			flushMemory();
@@ -936,7 +967,10 @@ export function createVoiceDemo(
 		const countBefore = suspendCount;
 		lifecycle.visible();
 		if (wasSuspended || suspendCount !== countBefore) return;
-		if (hiddenMs < BACKGROUND_SUSPECT_MS) return;
+		if (hiddenMs < BACKGROUND_SUSPECT_MS) {
+			armLivenessCheck();
+			return;
+		}
 		recoverConnection();
 	};
 	/** Any real user input resumes an idle/away suspension (see connectionLifecycle.ts). */
@@ -1690,8 +1724,12 @@ export function createVoiceDemo(
 		// session.updated): most likely it refused the session setup (e.g. instructions too long).
 		// Say so specifically; the auto-reconnect loop does not retry this (it would resend the
 		// same prompt), a manual Reconnect is still available (reconnect = true).
-		if (provider && isLikelyInstructionsRejection(err, provider)) {
-			throw new VoiceAppError('error.sessionSetupRejected', true);
+		// Only the 2nd consecutive match finalizes (an ordinary network drop looks the same); the
+		// first goes down the normal transport-failure path below.
+		if (provider) {
+			const verdict = nextInstructionsRejectionStreak(err, provider, instructionsRejectionStreak);
+			instructionsRejectionStreak = verdict.streak;
+			if (verdict.finalize) throw new VoiceAppError('error.sessionSetupRejected', true);
 		}
 		const message = err instanceof Error ? err.message : '';
 		const mapped = CONNECT_ERROR_CODES[message as keyof typeof CONNECT_ERROR_CODES];
@@ -2970,6 +3008,11 @@ export function createVoiceDemo(
 				// Commit of an (almost) empty push-to-talk buffer: nothing to transcribe, session fine.
 				if (msg && isBenignEmptyCommit(msg, event.error?.code)) {
 					console.warn('Hermes Voice: empty audio commit ignored');
+					// A push-to-talk tap with no audio: no response will follow, do not sit on "thinking".
+					if (state === 'thinking' && talkMode === 'ptt') {
+						clearThinkTimer();
+						setIdle();
+					}
 					return;
 				}
 				// Repeated server errors without the socket closing: the session is probably
@@ -3281,6 +3324,9 @@ export function createVoiceDemo(
 		const inFlight = (async () => {
 			if (connectPlan() === 'reuse') return client!;
 			const ep = epoch.begin();
+			// A suspension (idle/away/hidden) may have landed while this connect was being set up:
+			// never install a session on a suspended page.
+			if (lifecycle.suspended) throw new SupersededError();
 
 			// Notes fetch runs alongside mint + connect; it is awaited (briefly) further down.
 			const memoryFetch = memoryInjector && !memoryInjector.broken ? memoryInjector.start() : null;
@@ -3302,10 +3348,16 @@ export function createVoiceDemo(
 				// spent — the next NEW connection mints its own. A voice-fallback retry inside this
 				// IIFE still reuses `mintedToken` (a local), as before.
 				onOpen: () => {
+					if (!epoch.isCurrent(ep)) return;
 					if (token === mintedToken) tokenConsumed = true;
 				},
-				onEvent: (ev: RealtimeServerEvent) => handleServerEvent(ev, turnId),
+				onEvent: (ev: RealtimeServerEvent) => {
+					if (!epoch.isCurrent(ep)) return;
+					lastServerEventAt = Date.now();
+					handleServerEvent(ev, turnId);
+				},
 				onError: (message: string) => {
+					if (!epoch.isCurrent(ep)) return;
 					if (destroyed) return;
 					// Transport failure only (see RealtimeClientHandlers): server `error` events no
 					// longer arrive here, they go through onEvent -> handleServerEvent 'error'.
@@ -3325,8 +3377,12 @@ export function createVoiceDemo(
 					}
 				},
 				// The provider refused the cross-session notes item (xAI): never retry it on this page.
-				onSystemRejected: () => memoryInjector?.trip(),
+				onSystemRejected: () => {
+					if (!epoch.isCurrent(ep)) return;
+					memoryInjector?.trip();
+				},
 				onClose: () => {
+					if (!epoch.isCurrent(ep)) return;
 					idleCheckInLive = false;
 					ignoringServerResponse = false;
 					serverIdlePendingAt = null;
@@ -3341,6 +3397,7 @@ export function createVoiceDemo(
 					}
 				},
 				onRemoteStream: (stream: MediaStream) => {
+					if (!epoch.isCurrent(ep)) return;
 					if (destroyed) return;
 					void ensureAudio()
 						.then(() => {
@@ -3459,6 +3516,9 @@ export function createVoiceDemo(
 				}
 			}
 			client = rt;
+			errorStorm.reset();
+			instructionsRejectionStreak = 0;
+			lastServerEventAt = Date.now();
 			clientBargeIn = rt.supportsBargeIn;
 			syncMicSend();
 			return rt;
@@ -3815,6 +3875,12 @@ export function createVoiceDemo(
 				if (!token && !knownProvider) await refreshToken();
 				const provider = token?.provider ?? knownProvider;
 				if (destroyed || busy || state !== 'idle' || hermesBridgeActive || !provider) return;
+				// Suspended / hidden while the mint was in flight: do not connect.
+				if (
+					lifecycle.suspended ||
+					(typeof document !== 'undefined' && document.visibilityState === 'hidden')
+				)
+					return;
 				// WebRTC needs a mic stream — no background connect or re-mint. WS can pre-connect.
 				if (CAPABILITY_MATRIX[provider].transport === 'websocket_subprotocol') {
 					if (!client?.open || !client.ready) {
@@ -4448,6 +4514,12 @@ export function createVoiceDemo(
 		if (busy || state !== 'idle' || hermesBridgeActive || handsfreeArmed) return;
 		// A manual reconnect action always cancels/supersedes any pending automatic retry.
 		clearAutoReconnect();
+		// A connect/warm already in flight with no client yet (e.g. started by the resume that the
+		// call above just triggered): let it proceed instead of abandoning it and connecting twice.
+		if (!client && (realtimeInFlight !== null || warmInFlight !== null)) {
+			await Promise.allSettled([realtimeInFlight, warmInFlight]);
+			return;
+		}
 		abandonConnects();
 		try {
 			client?.close();
@@ -4462,6 +4534,7 @@ export function createVoiceDemo(
 
 	function destroy() {
 		destroyed = true;
+		clearLivenessTimer();
 		lifecycle.dispose();
 		busy = false;
 		handsfreeArmed = false;
@@ -4605,6 +4678,9 @@ export function createVoiceDemo(
 		},
 		onResume: () => {
 			suspendReason = null;
+			if (statusOverride?.kind === 'key' && statusOverride.key === 'status.paused') {
+				statusOverride = null;
+			}
 		}
 	});
 	// A page that starts hidden (restored background tab) begins its hidden grace right away.

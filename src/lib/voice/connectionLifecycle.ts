@@ -57,7 +57,8 @@ export function decideTick(
 ): TickDecision {
 	if (
 		snapshot.handsfreeArmed &&
-		snapshot.state === 'listening' &&
+		// Armed but sitting idle (stuck: a failed rearm, a swallowed turn end) is away too.
+		(snapshot.state === 'listening' || snapshot.state === 'idle') &&
 		!snapshot.userSpeechActive &&
 		now - snapshot.lastActivityAt >= cfg.awayMs
 	) {

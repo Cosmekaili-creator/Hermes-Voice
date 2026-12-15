@@ -57,3 +57,21 @@ export function shouldWarmRecheck(input: {
 	if (CAPABILITY_MATRIX[input.provider].transport === 'webrtc') return false;
 	return !(input.clientOpen && input.clientReady);
 }
+
+/** A visible, open connection with no server event (xAI pings ~every 10 s) for this long is dead. */
+export const LIVENESS_STALE_MS = 25_000;
+/** After a short hide (inside the lifecycle grace) wait this long before the liveness check. */
+export const VISIBLE_LIVENESS_CHECK_MS = 2_000;
+
+/**
+ * Has the connection gone quiet for too long? `lastServerEventAt` is the time of the latest server
+ * event of any kind (or the successful connect). Unknown (never stamped) counts as stale.
+ */
+export function isConnectionStale(
+	lastServerEventAt: number | null | undefined,
+	now: number,
+	staleMs: number = LIVENESS_STALE_MS
+): boolean {
+	if (!lastServerEventAt) return true;
+	return now - lastServerEventAt > staleMs;
+}

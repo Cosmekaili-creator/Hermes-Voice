@@ -7,6 +7,7 @@ import {
 	isBenignEmptyCommit,
 	isBenignResponseCollision,
 	isLikelyInstructionsRejection,
+	nextInstructionsRejectionStreak,
 	isOffline,
 	looksLikeVoiceFieldError,
 	sessionErrorForStatus,
@@ -208,5 +209,32 @@ describe('isLikelyInstructionsRejection', () => {
 	it('plain errors and non-errors: no', () => {
 		expect(isLikelyInstructionsRejection(new Error('websocketClosed'), 'xai')).toBe(false);
 		expect(isLikelyInstructionsRejection(undefined, 'xai')).toBe(false);
+	});
+});
+
+describe('nextInstructionsRejectionStreak', () => {
+	const rej = new RealtimeConnectError('websocketClosed', {
+		closeCode: 1006,
+		afterSessionUpdate: true
+	});
+	it('the first match is a normal transport failure, the second consecutive one finalizes', () => {
+		const a = nextInstructionsRejectionStreak(rej, 'xai', 0, true);
+		expect(a).toEqual({ streak: 1, finalize: false });
+		expect(nextInstructionsRejectionStreak(rej, 'xai', a.streak, true)).toEqual({
+			streak: 2,
+			finalize: true
+		});
+	});
+	it('a non-matching error resets the streak', () => {
+		expect(nextInstructionsRejectionStreak(new Error('x'), 'xai', 1, true)).toEqual({
+			streak: 0,
+			finalize: false
+		});
+	});
+	it('never a rejection while the browser is offline', () => {
+		expect(nextInstructionsRejectionStreak(rej, 'xai', 1, false)).toEqual({
+			streak: 0,
+			finalize: false
+		});
 	});
 });

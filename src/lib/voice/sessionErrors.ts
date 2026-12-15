@@ -130,6 +130,26 @@ export function looksLikeVoiceFieldError(err: unknown): boolean {
  * auto-retry (a manual Reconnect is still allowed). `connect()` rejecting means `session.updated`
  * was never received.
  */
+/** The 2nd consecutive match finalizes (no more auto-retry); the 1st is a normal transport drop. */
+export const INSTRUCTIONS_REJECTION_FINALIZE_AT = 2;
+
+/**
+ * Streak bookkeeping for isLikelyInstructionsRejection: an ordinary network drop right after the
+ * session.update looks identical (1006), so one match alone is not enough. A non-match, an offline
+ * browser (`online === false`) or a successful connect (caller resets to 0) breaks the streak.
+ */
+export function nextInstructionsRejectionStreak(
+	err: unknown,
+	provider: ProviderId,
+	streak: number,
+	online: boolean = !isOffline()
+): { streak: number; finalize: boolean } {
+	if (!online || !isLikelyInstructionsRejection(err, provider))
+		return { streak: 0, finalize: false };
+	const next = streak + 1;
+	return { streak: next, finalize: next >= INSTRUCTIONS_REJECTION_FINALIZE_AT };
+}
+
 export function isLikelyInstructionsRejection(err: unknown, provider: ProviderId): boolean {
 	return (
 		provider === 'xai' &&

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	isConnectionStale,
 	isTokenUsable,
+	LIVENESS_STALE_MS,
 	planRealtimeConnect,
 	shouldWarmRecheck,
 	TOKEN_USE_WITHIN_MS
@@ -84,5 +86,20 @@ describe('shouldWarmRecheck', () => {
 	});
 	it('unknown provider: true so it can be learned', () => {
 		expect(shouldWarmRecheck({ ...idle, provider: null })).toBe(true);
+	});
+});
+
+describe('isConnectionStale', () => {
+	it('fresh within the window, stale strictly past it', () => {
+		expect(isConnectionStale(1000, 1000 + LIVENESS_STALE_MS)).toBe(false);
+		expect(isConnectionStale(1000, 1000 + LIVENESS_STALE_MS + 1)).toBe(true);
+	});
+	it('a ping every ~10 s keeps it healthy', () => {
+		expect(isConnectionStale(50_000, 60_000)).toBe(false);
+	});
+	it('never stamped counts as stale; the window is overridable', () => {
+		expect(isConnectionStale(0, 5)).toBe(true);
+		expect(isConnectionStale(null, 5)).toBe(true);
+		expect(isConnectionStale(100, 200, 50)).toBe(true);
 	});
 });

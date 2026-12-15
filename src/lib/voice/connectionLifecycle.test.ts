@@ -282,6 +282,11 @@ describe('decideTick', () => {
 		expect(decideTick(armed, HANDSFREE_AWAY_MS - 1, null)).toBe('none');
 		expect(decideTick(armed, HANDSFREE_AWAY_MS, null)).toBe('disarm-away');
 	});
+	it('armed but stuck idle counts as away after the same threshold', () => {
+		const stuck = { ...armed, state: 'idle' as const };
+		expect(decideTick(stuck, HANDSFREE_AWAY_MS - 1, null)).toBe('none');
+		expect(decideTick(stuck, HANDSFREE_AWAY_MS, null)).toBe('disarm-away');
+	});
 	it('never while the user is speaking or while thinking/speaking', () => {
 		expect(decideTick({ ...armed, userSpeechActive: true }, 10 * HANDSFREE_AWAY_MS, null)).toBe(
 			'none'
