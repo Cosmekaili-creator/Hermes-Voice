@@ -9,7 +9,12 @@ export const DEFAULT_VOICE = 'eve';
 export const DEFAULT_INPUT_TRANSCRIPTION_MODEL = 'grok-transcribe';
 
 export const CLIENT_SECRETS_URL = 'https://api.x.ai/v1/realtime/client_secrets';
-export const DEFAULT_TTL_SECONDS = 300;
+/**
+ * Ephemeral secret lifetime. The secret is only checked at the WebSocket handshake — a session
+ * outlives it (probe 2026-12-15) — so it only bounds how late a connection may be opened; the
+ * client uses it for 30 s at most (voice/connectionPolicy.ts). Short = less exposure.
+ */
+export const DEFAULT_TTL_SECONDS = 60;
 
 /** xAI's TTS voice catalog — see xai/voices.server.ts for the fetch + cache. */
 export const TTS_VOICES_URL = 'https://api.x.ai/v1/tts/voices';
