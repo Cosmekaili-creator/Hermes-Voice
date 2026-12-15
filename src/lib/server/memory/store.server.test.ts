@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Binding } from '../bindings.server';
 import {
 	appendUsage,
@@ -15,6 +15,17 @@ import {
 	writeRejected,
 	type UsageLine
 } from './store.server';
+
+// copyFile makes libuv fchown() the destination, which `SystemCallFilter=~@privileged` kills with
+// SIGSYS in production. The store must never call it.
+const copyFileSpy = vi.hoisted(() => vi.fn());
+vi.mock('node:fs/promises', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('node:fs/promises')>();
+	copyFileSpy.mockImplementation(() => {
+		throw new Error('copyFile must not be used');
+	});
+	return { ...actual, copyFile: copyFileSpy };
+});
 
 let root: string;
 
@@ -117,6 +128,31 @@ describe('memory store', () => {
 			'utf8'
 		);
 		expect(await usageToday('alice')).toBeCloseTo(0.25, 6);
+	});
+});
+
+describe('writeMemoryAtomic backup (no copyFile / fchown)', () => {
+	it('keeps the previous content in .prev and the new content in the main file', async () => {
+		await writeMemoryAtomic('bob', 'first');
+		await writeMemoryAtomic('bob', 'second');
+		const file = path.join(memoryDir(), 'bob.md');
+		expect(await readFile(file, 'utf8')).toBe('second\n');
+		expect(await readFile(`${file}.prev`, 'utf8')).toBe('first\n');
+		expect(await mode(`${file}.prev`)).toBe(0o600);
+	});
+
+	it('first write works and creates no .prev', async () => {
+		expect(await writeMemoryAtomic('carol', 'only')).toBe(true);
+		const file = path.join(memoryDir(), 'carol.md');
+		expect(await readFile(file, 'utf8')).toBe('only\n');
+		await expect(stat(`${file}.prev`)).rejects.toMatchObject({ code: 'ENOENT' });
+	});
+
+	it('never calls copyFile', async () => {
+		await writeMemoryAtomic('dave', 'one');
+		await writeMemoryAtomic('dave', 'two');
+		expect(copyFileSpy).not.toHaveBeenCalled();
+		expect(await readMemory('dave')).toBe('two');
 	});
 });
 

@@ -11,7 +11,7 @@
  * (path-traversal defence — ids come from an owner-editable file) and fails closed.
  * Nothing here ever throws to the caller.
  */
-import { chmod, copyFile, mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
+import { chmod, mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { getActiveProvider } from '#lib/providers/active.server.ts';
@@ -82,11 +82,13 @@ export async function writeMemoryAtomic(id: string, text: string): Promise<boole
 	try {
 		await ensureDir(memoryDir());
 		const target = memoryPath(id);
+		// No copyFile: libuv's copyfile calls fchown() on the destination, which the systemd
+		// `SystemCallFilter=~@privileged` kills with SIGSYS (uncatchable). Read + atomic write instead.
 		try {
-			await copyFile(target, `${target}.prev`);
-			await chmod(`${target}.prev`, 0o600);
+			const previous = await readFile(target, 'utf8');
+			await writeFileAtomic(`${target}.prev`, previous);
 		} catch {
-			/* no previous file yet */
+			/* no previous file yet (or backup failed: best effort, never blocks the write) */
 		}
 		await writeFileAtomic(target, `${text.trim()}\n`);
 		return true;
