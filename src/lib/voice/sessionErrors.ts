@@ -42,3 +42,81 @@ export function isBenignResponseCollision(message: string, code?: string): boole
 		code === 'conversation_already_has_active_response'
 	);
 }
+
+/**
+ * Provider replies this when we commit an input audio buffer that holds (almost) no audio —
+ * e.g. a push-to-talk tap released before any speech reached the socket. Harmless: nothing to
+ * transcribe, the session is fine. Matches the OpenAI-style code and the common phrasings.
+ */
+export function isBenignEmptyCommit(message: string, code?: string): boolean {
+	if (code === 'input_audio_buffer_commit_empty') return true;
+	const m = message.toLowerCase();
+	return (
+		m.includes('buffer too small') ||
+		m.includes('commit_empty') ||
+		(m.includes('commit') && (m.includes('empty') || m.includes('no audio')))
+	);
+}
+
+/** Server `error` events that are not benign: ≥ this many within the window means the
+ * session is probably wedged, so the caller escalates to an automatic reconnect. */
+export const ERROR_STORM_THRESHOLD = 3;
+export const ERROR_STORM_WINDOW_MS = 60_000;
+
+/**
+ * Error-storm guard. A server `error` event no longer tears the session down by itself (it is
+ * delivered through onEvent only), so a fatal condition that emits repeated errors without
+ * closing the socket would leave a session that looks open but is useless. `note()` records one
+ * non-benign error and returns true when it is the `threshold`-th within `windowMs` (the history
+ * then resets, so the next storm needs a fresh run of errors).
+ */
+export function createErrorStormGuard(
+	opts: { threshold?: number; windowMs?: number; now?: () => number } = {}
+) {
+	const threshold = opts.threshold ?? ERROR_STORM_THRESHOLD;
+	const windowMs = opts.windowMs ?? ERROR_STORM_WINDOW_MS;
+	const now = opts.now ?? Date.now;
+	let stamps: number[] = [];
+	return {
+		note(): boolean {
+			const t = now();
+			stamps = stamps.filter((s) => t - s < windowMs);
+			stamps.push(t);
+			if (stamps.length >= threshold) {
+				stamps = [];
+				return true;
+			}
+			return false;
+		},
+		reset() {
+			stamps = [];
+		}
+	};
+}
+
+/**
+ * Connect-failure messages (`Error.message` of a rejected `RealtimeClient.connect()`, including
+ * `RealtimeConnectError`) that already have a translated status line.
+ */
+export const CONNECT_ERROR_CODES = {
+	sessionConnectTimeout: 'error.sessionConnectTimeout',
+	websocketError: 'error.websocketError',
+	websocketClosed: 'error.websocketClosed',
+	websocketFailed: 'error.websocketFailed',
+	webrtcFailed: 'error.webrtcFailed',
+	webrtcClosed: 'error.webrtcClosed',
+	sdpExchangeFailed: 'error.sdpExchangeFailed',
+	realtimeSessionError: 'error.realtimeSessionError'
+} as const satisfies Record<string, VoiceErrorCode>;
+
+/**
+ * Provider connect-time error text plausibly referencing the realtime `voice` field
+ * (e.g. an invalid/unsupported per-binding voiceId rejected server-side by the
+ * provider). Deliberately loose — this only gates a one-shot, harmless-if-wrong
+ * fallback retry (see ensureRealtime's voice-fallback branch), never a hard failure decision.
+ * For a socket close it runs on the close `reason` (the message of `RealtimeConnectError`).
+ */
+export function looksLikeVoiceFieldError(err: unknown): boolean {
+	const message = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
+	return /\bvoice\b/i.test(message);
+}

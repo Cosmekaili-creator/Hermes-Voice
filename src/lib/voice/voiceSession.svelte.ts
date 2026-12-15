@@ -48,9 +48,13 @@ import {
 	type TurnDetection
 } from './realtimeClient';
 import {
+	CONNECT_ERROR_CODES,
+	createErrorStormGuard,
 	isBenignCancelError,
+	isBenignEmptyCommit,
 	isBenignResponseCollision,
 	isOffline,
+	looksLikeVoiceFieldError,
 	sessionErrorForStatus,
 	transportErrorCode
 } from './sessionErrors';
@@ -84,17 +88,6 @@ const WAIT_KEYS = [
 	'status.hermesStill',
 	'status.hermesAlmost'
 ] as const satisfies readonly MessageKey[];
-
-const CONNECT_ERROR_CODES = {
-	sessionConnectTimeout: 'error.sessionConnectTimeout',
-	websocketError: 'error.websocketError',
-	websocketClosed: 'error.websocketClosed',
-	websocketFailed: 'error.websocketFailed',
-	webrtcFailed: 'error.webrtcFailed',
-	webrtcClosed: 'error.webrtcClosed',
-	sdpExchangeFailed: 'error.sdpExchangeFailed',
-	realtimeSessionError: 'error.realtimeSessionError'
-} as const satisfies Record<string, VoiceErrorCode>;
 
 const TALK_MODE_STORAGE_KEY = 'hermes-voice.talkMode';
 /** Per-tab Hermes backend conversation ID; survives a Safari-triggered tab reload, not a new tab. */
@@ -466,6 +459,9 @@ export function createVoiceDemo(
 	let waitTickCount = 0;
 	let warmInFlight: Promise<void> | null = null;
 	let realtimeInFlight: Promise<RealtimeClient> | null = null;
+	/** Server `error` events are non-fatal for the socket (they arrive via onEvent only); this
+	 * escalates a run of non-benign ones to an automatic reconnect. */
+	const errorStorm = createErrorStormGuard();
 	let turnId = 0;
 	let destroyed = false;
 	const voiceSessionId = readOrCreateVoiceSessionId();
@@ -2872,6 +2868,18 @@ export function createVoiceDemo(
 					}
 					return;
 				}
+				// Commit of an (almost) empty push-to-talk buffer: nothing to transcribe, session fine.
+				if (msg && isBenignEmptyCommit(msg, event.error?.code)) {
+					console.warn('Hermes Voice: empty audio commit ignored');
+					return;
+				}
+				// Repeated server errors without the socket closing: the session is probably
+				// wedged — escalate to the automatic reconnect path (same as a transport drop).
+				if (errorStorm.note()) {
+					console.warn('Hermes Voice: repeated server errors, reconnecting');
+					attemptAutoReconnect('onError', msg || undefined);
+					return;
+				}
 				if (msg) failRaw(msg);
 				else fail('error.voiceError');
 				return;
@@ -3165,18 +3173,6 @@ export function createVoiceDemo(
 		}
 	}
 
-	/**
-	 * Provider connect-time error text plausibly referencing the realtime `voice` field
-	 * (e.g. an invalid/unsupported per-binding voiceId rejected server-side by the
-	 * provider). Deliberately loose — this only gates a one-shot, harmless-if-wrong
-	 * fallback retry (see ensureRealtime's voice-fallback branch below), never a hard
-	 * failure decision.
-	 */
-	function looksLikeVoiceFieldError(err: unknown): boolean {
-		const message = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
-		return /\bvoice\b/i.test(message);
-	}
-
 	async function ensureRealtime(): Promise<RealtimeClient> {
 		if (client?.open && client.ready && tokenFresh()) return client;
 		if (realtimeInFlight) return realtimeInFlight;
@@ -3206,6 +3202,8 @@ export function createVoiceDemo(
 				onEvent: (ev: RealtimeServerEvent) => handleServerEvent(ev, turnId),
 				onError: (message: string) => {
 					if (destroyed) return;
+					// Transport failure only (see RealtimeClientHandlers): server `error` events no
+					// longer arrive here, they go through onEvent -> handleServerEvent 'error'.
 					// attemptAutoReconnect() tries the automatic path first now, falling back to
 					// the same needsReconnect-driven manual UI only if that doesn't succeed. See
 					// its doc comment for the onError/onClose idempotence guard (both fire for a

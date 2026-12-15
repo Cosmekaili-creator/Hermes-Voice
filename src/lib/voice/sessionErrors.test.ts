@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { RealtimeConnectError } from '../providers/types';
 import {
+	CONNECT_ERROR_CODES,
+	createErrorStormGuard,
 	isBenignCancelError,
+	isBenignEmptyCommit,
 	isBenignResponseCollision,
 	isOffline,
+	looksLikeVoiceFieldError,
 	sessionErrorForStatus,
 	transportErrorCode
 } from './sessionErrors';
@@ -90,5 +95,97 @@ describe('isBenignResponseCollision', () => {
 		// of surfacing it. Only the specific collision phrasing should match.
 		expect(isBenignResponseCollision('ACTIVE RESPONSE in progress')).toBe(false);
 		expect(isBenignResponseCollision('active response timeout')).toBe(false);
+	});
+});
+
+describe('isBenignEmptyCommit', () => {
+	it.each([
+		'Error committing input audio buffer: buffer too small. Expected at least 100ms of audio',
+		'Cannot commit an empty input audio buffer',
+		'input_audio_buffer.commit_empty'
+	])('matches %s', (message) => {
+		expect(isBenignEmptyCommit(message)).toBe(true);
+	});
+
+	it('matches by code', () => {
+		expect(isBenignEmptyCommit('whatever', 'input_audio_buffer_commit_empty')).toBe(true);
+	});
+
+	it('does not match unrelated errors', () => {
+		expect(isBenignEmptyCommit('rate limit exceeded')).toBe(false);
+		expect(isBenignEmptyCommit('Invalid session token', 'invalid_request')).toBe(false);
+	});
+});
+
+describe('createErrorStormGuard', () => {
+	it('fires on the 3rd error within 60 s, then resets', () => {
+		let t = 0;
+		const g = createErrorStormGuard({ now: () => t });
+		expect(g.note()).toBe(false);
+		t = 10_000;
+		expect(g.note()).toBe(false);
+		t = 20_000;
+		expect(g.note()).toBe(true);
+		t = 21_000;
+		expect(g.note()).toBe(false);
+	});
+
+	it('does not fire when errors are spread beyond the window', () => {
+		let t = 0;
+		const g = createErrorStormGuard({ now: () => t });
+		g.note();
+		t = 50_000;
+		g.note();
+		t = 61_000; // first one aged out
+		expect(g.note()).toBe(false);
+		t = 125_000;
+		expect(g.note()).toBe(false);
+	});
+
+	it('reset() forgets history', () => {
+		let t = 0;
+		const g = createErrorStormGuard({ now: () => t });
+		g.note();
+		g.note();
+		g.reset();
+		expect(g.note()).toBe(false);
+	});
+});
+
+describe('connect failure classification (RealtimeConnectError)', () => {
+	it('a close without reason maps to the translated websocketClosed key', () => {
+		const err = new RealtimeConnectError('websocketClosed', {
+			closeCode: 1006,
+			afterSessionUpdate: true
+		});
+		expect(CONNECT_ERROR_CODES[err.message as keyof typeof CONNECT_ERROR_CODES]).toBe(
+			'error.websocketClosed'
+		);
+	});
+
+	it('every client-emitted connect message has a translated key', () => {
+		for (const m of [
+			'sessionConnectTimeout',
+			'websocketError',
+			'websocketClosed',
+			'websocketFailed',
+			'webrtcFailed',
+			'webrtcClosed',
+			'sdpExchangeFailed',
+			'realtimeSessionError'
+		]) {
+			expect(CONNECT_ERROR_CODES).toHaveProperty(m);
+		}
+	});
+
+	it('looksLikeVoiceFieldError runs on the close reason carried as the error message', () => {
+		expect(
+			looksLikeVoiceFieldError(new RealtimeConnectError('invalid voice id', { closeCode: 1008 }))
+		).toBe(true);
+		expect(
+			looksLikeVoiceFieldError(new RealtimeConnectError('websocketClosed', { closeCode: 1006 }))
+		).toBe(false);
+		expect(looksLikeVoiceFieldError('voice not supported')).toBe(true);
+		expect(looksLikeVoiceFieldError(undefined)).toBe(false);
 	});
 });

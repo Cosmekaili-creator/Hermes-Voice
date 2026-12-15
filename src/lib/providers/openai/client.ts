@@ -171,6 +171,18 @@ export function createRealtimeClient(
 		}
 
 		const normalized = normalizeServerEvent(event);
+
+		// A server `error` event is not a transport failure (see RealtimeClientHandlers): before
+		// the session is ready it only rejects connect(); afterwards it reaches the caller through
+		// onEvent alone and the session stays open.
+		if (normalized.type === 'error' && !settled.value) {
+			fail(
+				(typeof normalized.error?.message === 'string' && normalized.error.message) ||
+					'realtimeSessionError'
+			);
+			return;
+		}
+
 		handlers.onEvent?.(normalized);
 
 		if (normalized.type === 'session.updated') {
@@ -179,17 +191,6 @@ export function createRealtimeClient(
 				settled.value = true;
 				clearTimeout(timeout);
 				resolve();
-			}
-			return;
-		}
-
-		if (normalized.type === 'error') {
-			const msg =
-				(typeof normalized.error?.message === 'string' && normalized.error.message) ||
-				'realtimeSessionError';
-			handlers.onError?.(msg);
-			if (!settled.value) {
-				fail(msg);
 			}
 		}
 	}
@@ -245,10 +246,10 @@ export function createRealtimeClient(
 				if (gen !== connectGeneration || !pc) return;
 				const state = pc.connectionState;
 				if (state === 'failed') {
-					handlers.onError?.('webrtcFailed');
 					if (!settled.value) fail('webrtcFailed');
 					else {
 						ready = false;
+						handlers.onError?.('webrtcFailed');
 						handlers.onClose?.(new CloseEvent('close'));
 					}
 				} else if (state === 'closed' && settled.value) {
@@ -269,8 +270,8 @@ export function createRealtimeClient(
 			};
 
 			channel.onerror = () => {
-				handlers.onError?.('webrtcFailed');
 				if (!settled.value) fail('webrtcFailed');
+				else handlers.onError?.('webrtcFailed');
 			};
 
 			channel.onclose = () => {

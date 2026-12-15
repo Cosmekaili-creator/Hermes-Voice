@@ -153,6 +153,32 @@ export type RealtimeServerEvent = {
 /** Outcome of `RealtimeClient.sendSystemContext`. */
 export type SystemContextResult = 'ok' | 'error' | 'timeout';
 
+/**
+ * Rejection of `RealtimeClient.connect()` for a transport-level failure (socket error/close
+ * before the session was ready). Carries what the browser saw so callers can classify it
+ * without parsing text: `closeCode` (e.g. 1006 abnormal closure) and whether the
+ * `session.update` had already been sent when the socket died.
+ */
+export class RealtimeConnectError extends Error {
+	closeCode?: number;
+	afterSessionUpdate: boolean;
+	constructor(message: string, opts?: { closeCode?: number; afterSessionUpdate?: boolean }) {
+		super(message);
+		this.name = 'RealtimeConnectError';
+		this.closeCode = opts?.closeCode;
+		this.afterSessionUpdate = opts?.afterSessionUpdate ?? false;
+	}
+}
+
+/**
+ * Handler contract:
+ * - `onError` / `onClose` mean a TRANSPORT failure of an already connected client (connect()
+ *   has resolved): the socket / peer connection is dead or dying, so the caller reconnects.
+ * - A server-sent `error` event is NOT a transport failure: it is delivered through `onEvent`
+ *   only (the session stays open) and the caller decides whether it matters.
+ * - Before connect() has settled, failures are reported ONLY through its rejection (an `Error`,
+ *   or a `RealtimeConnectError` for socket close/error) — never through onError/onClose.
+ */
 export type RealtimeClientHandlers = {
 	onEvent?: (event: RealtimeServerEvent) => void;
 	onOpen?: () => void;

@@ -75,15 +75,18 @@ describe('xAI sendSystemContext', () => {
 	});
 
 	it('after confirmation, an identically worded error is a normal error again', async () => {
-		const { client, ws, onError } = await connected();
+		const { client, ws, onEvent, onError } = await connected();
 		const p = client.sendSystemContext!('NOTES');
 		ws.emit({ type: 'conversation.item.added', item: { role: 'system' } });
 		await expect(p).resolves.toBe('ok');
+		onEvent.mockClear();
 		ws.emit({
 			type: 'error',
 			error: { message: 'Invalid event received: conversation.item.create: other item' }
 		});
-		expect(onError).toHaveBeenCalledTimes(1);
+		// A server error is now an event for the caller to judge, never a transport failure.
+		expect(onEvent).toHaveBeenCalledTimes(1);
+		expect(onError).not.toHaveBeenCalled();
 	});
 
 	it('a rejection (even a late one) notifies onSystemRejected; later sends answer error without sending', async () => {
@@ -135,7 +138,7 @@ describe('xAI sendSystemContext', () => {
 		const p = client.sendSystemContext!('NOTES');
 		ws.emit({ type: 'error', error: { message: 'rate limit exceeded' } });
 		expect(onEvent).toHaveBeenCalledTimes(1);
-		expect(onError).toHaveBeenCalledWith('rate limit exceeded');
+		expect(onError).not.toHaveBeenCalled();
 		ws.emit({ type: 'conversation.item.added', item: { role: 'system' } });
 		await expect(p).resolves.toBe('ok');
 	});
@@ -158,7 +161,8 @@ describe('xAI sendSystemContext', () => {
 			type: 'error',
 			error: { message: 'Invalid event received: conversation.item.create: x' }
 		});
-		expect(onError).toHaveBeenCalledTimes(1);
+		expect(onEvent).toHaveBeenCalledTimes(1);
+		expect(onError).not.toHaveBeenCalled();
 	});
 
 	it('does not touch conversation.item.added for a non-system item, and never swallows without a pending item', async () => {
@@ -167,7 +171,8 @@ describe('xAI sendSystemContext', () => {
 			type: 'error',
 			error: { message: 'Invalid event received: conversation.item.create: y' }
 		});
-		expect(onError).toHaveBeenCalledTimes(1);
+		expect(onEvent).toHaveBeenCalledTimes(1);
+		expect(onError).not.toHaveBeenCalled();
 		onEvent.mockClear();
 		const p = client.sendSystemContext!('NOTES', 100);
 		ws.emit({ type: 'conversation.item.added', item: { role: 'user' } });

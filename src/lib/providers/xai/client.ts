@@ -1,14 +1,15 @@
 import { resolveVoiceTools } from '#lib/voice/tools.ts';
 import { systemTextItem, userTextItem } from '../items';
 import { PCM_RATE } from '../pcm';
-import type {
-	InputTranscription,
-	RealtimeClient,
-	RealtimeClientHandlers,
-	RealtimeClientOptions,
-	RealtimeServerEvent,
-	SystemContextResult,
-	WireTurnDetection
+import {
+	RealtimeConnectError,
+	type InputTranscription,
+	type RealtimeClient,
+	type RealtimeClientHandlers,
+	type RealtimeClientOptions,
+	type RealtimeServerEvent,
+	type SystemContextResult,
+	type WireTurnDetection
 } from '../types';
 import {
 	DEFAULT_INPUT_TRANSCRIPTION_MODEL,
@@ -186,12 +187,25 @@ export function createRealtimeClient(
 
 		await new Promise<void>((resolve, reject) => {
 			let settled = false;
-			const fail = (message: string) => {
+			/** True once `onopen` sent the session.update (a close after it differs from a refused handshake). */
+			let sessionUpdateSent = false;
+			/** Pending "socket error before settle" timer: the browser fires `close` (with the code)
+			 * right after `error`, so we give it a moment before failing without a code. */
+			let errorTimer: ReturnType<typeof setTimeout> | null = null;
+			const clearErrorTimer = () => {
+				if (errorTimer !== null) {
+					clearTimeout(errorTimer);
+					errorTimer = null;
+				}
+			};
+			const fail = (reason: string | Error) => {
 				if (settled || gen !== connectGeneration) return;
 				settled = true;
+				clearErrorTimer();
+				clearTimeout(timeout);
 				ready = false;
 				close();
-				reject(new Error(message));
+				reject(typeof reason === 'string' ? new Error(reason) : reason);
 			};
 
 			let sock: WebSocket;
@@ -211,6 +225,7 @@ export function createRealtimeClient(
 				if (gen !== connectGeneration) return;
 				handlers.onOpen?.();
 				send(sessionUpdatePayload());
+				sessionUpdateSent = true;
 			};
 
 			sock.onmessage = (ev) => {
@@ -251,43 +266,62 @@ export function createRealtimeClient(
 					settleSystem('ok');
 				}
 
+				// A server `error` event is not a transport failure (see RealtimeClientHandlers):
+				// before the session is ready it rejects connect() and nothing else; afterwards it
+				// reaches the caller through onEvent only, and the socket stays open.
+				if (event.type === 'error' && !settled) {
+					fail(
+						(typeof event.error?.message === 'string' && event.error.message) ||
+							'realtimeSessionError'
+					);
+					return;
+				}
+
 				handlers.onEvent?.(event);
 
 				if (event.type === 'session.updated') {
 					ready = true;
 					if (!settled) {
 						settled = true;
+						clearErrorTimer();
 						clearTimeout(timeout);
 						resolve();
-					}
-					return;
-				}
-
-				if (event.type === 'error') {
-					const msg =
-						(typeof event.error?.message === 'string' && event.error.message) ||
-						'realtimeSessionError';
-					handlers.onError?.(msg);
-					if (!settled) {
-						fail(msg);
 					}
 				}
 			};
 
 			sock.onerror = () => {
-				handlers.onError?.('websocketError');
-				if (!settled) fail('websocketError');
+				if (gen !== connectGeneration) return;
+				if (settled) {
+					handlers.onError?.('websocketError');
+					return;
+				}
+				// Before settle: the browser fires `close` (carrying the code) right after `error`.
+				// Wait briefly for it so the rejection can carry the code; else fail without one.
+				if (errorTimer === null) {
+					errorTimer = setTimeout(() => {
+						errorTimer = null;
+						fail('websocketError');
+					}, 1000);
+				}
 			};
 
 			sock.onclose = (closeEv) => {
 				clearTimeout(timeout);
+				clearErrorTimer();
 				ready = false;
 				if (ws === sock) ws = null;
 				settleSystem('timeout');
-				handlers.onClose?.(closeEv);
-				if (!settled) {
-					fail(closeEv.reason || 'websocketClosed');
+				if (settled) {
+					handlers.onClose?.(closeEv);
+					return;
 				}
+				fail(
+					new RealtimeConnectError(closeEv.reason || 'websocketClosed', {
+						closeCode: closeEv.code,
+						afterSessionUpdate: sessionUpdateSent
+					})
+				);
 			};
 		});
 	}
