@@ -1,8 +1,23 @@
 /**
- * Screen Wake Lock while Hermes Voice lounge is open.
+ * Screen Wake Lock, held only while a conversation is on (policy: wakeLockPolicy.ts).
  * Pattern mirrored from app.steel.coach ScreenWakeLock (visibility re-acquire).
+ *
+ * The visibility handler re-acquires ONLY while `wanted` is true: after disable() (a deliberate
+ * release) a tab coming back to the foreground never takes the lock again.
  */
-export function createScreenWakeLock() {
+
+/** The browser surface the lock needs; injectable so the logic is testable in node. */
+export type WakeLockEnv = {
+	nav: { wakeLock?: { request(type: 'screen'): Promise<WakeLockSentinel> } };
+	doc: {
+		visibilityState: string;
+		addEventListener(type: 'visibilitychange', cb: () => void): void;
+	};
+};
+
+export function createScreenWakeLock(env?: WakeLockEnv) {
+	const navigator: WakeLockEnv['nav'] = env?.nav ?? globalThis.navigator;
+	const document: WakeLockEnv['doc'] = env?.doc ?? globalThis.document;
 	let sentinel: WakeLockSentinel | null = null;
 	let acquireInFlight: Promise<void> | null = null;
 	let wanted = false;
@@ -20,7 +35,7 @@ export function createScreenWakeLock() {
 	}
 
 	async function sync() {
-		if (!('wakeLock' in navigator)) return;
+		if (!navigator || !document || !navigator.wakeLock) return;
 
 		const want = wanted && document.visibilityState === 'visible';
 
@@ -39,7 +54,7 @@ export function createScreenWakeLock() {
 
 		acquireInFlight = (async () => {
 			try {
-				const next = await navigator.wakeLock.request('screen');
+				const next = await navigator.wakeLock!.request('screen');
 				if (!(wanted && document.visibilityState === 'visible')) {
 					try {
 						await next.release();
@@ -77,12 +92,13 @@ export function createScreenWakeLock() {
 	}
 
 	return {
-		/** Keep screen on while the unlocked lounge is mounted. */
+		/** Hold the screen on (re-acquired on becoming visible again) until disable(). */
 		async enable() {
 			wanted = true;
 			bindListeners();
 			await sync();
 		},
+		/** Release on purpose: the visibility handler will not take the lock back. */
 		async disable() {
 			wanted = false;
 			await sync();

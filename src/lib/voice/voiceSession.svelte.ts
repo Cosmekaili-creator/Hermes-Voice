@@ -1580,7 +1580,26 @@ export function createVoiceDemo(
 		clearAutoReconnect();
 	}
 
+	/**
+	 * Resume an AudioContext that the lifecycle (or the OS) suspended, SYNCHRONOUSLY, so the call
+	 * happens inside the tap's user-gesture stack (iOS only allows resume() there; awaiting
+	 * a mint/warm first would lose the activation). Fire-and-forget: ensureAudio() awaits it again.
+	 */
+	function resumeAudioInGesture() {
+		if (audioCtx?.state === 'suspended' && !lifecycle.suspended) {
+			audioCtx.resume().catch(() => {
+				/* ensureAudio() retries and surfaces failures */
+			});
+		}
+	}
+
+	/**
+	 * Battery: a lifecycle-suspended page never creates or resumes audio — the next tap resumes the
+	 * lifecycle first (startListening/sendText call lifecycle.interaction() before anything else).
+	 * A late caller (a connect that outlived the suspend) is superseded.
+	 */
 	async function ensureAudio(): Promise<AudioContext> {
+		if (lifecycle.suspended) throw new SupersededError();
 		if (!audioCtx) {
 			try {
 				audioCtx = new AudioContext({ sampleRate: PROVIDER_PCM_RATE });
@@ -1610,7 +1629,14 @@ export function createVoiceDemo(
 
 	async function ensureCapture(ctx: AudioContext): Promise<CaptureHandle> {
 		if (capture) return capture;
+		const suspendsBefore = suspendCount;
 		const handle = await createMicCapture(ctx);
+		if (suspendCount !== suspendsBefore || lifecycle.suspended) {
+			// The page was suspended while the mic was being acquired: do not keep it hot.
+			handle.stop();
+			handle.destroy();
+			throw new SupersededError();
+		}
 		capture = handle;
 		micAnalyser = handle.analyser;
 		handle.setOnPcm((b64) => {
@@ -1627,6 +1653,17 @@ export function createVoiceDemo(
 		capture?.destroy();
 		capture = null;
 		micAnalyser = null;
+	}
+
+	/** Battery (lifecycle suspend): stop the mic tracks for real and park the audio engine. */
+	function releaseMicAndAudio() {
+		resetCapture();
+		const ctx = audioCtx;
+		if (ctx && ctx.state === 'running') {
+			ctx.suspend().catch(() => {
+				/* closed meanwhile: nothing to park */
+			});
+		}
 	}
 
 	/** Mic-denied recovery: re-request permission without a page reload. */
@@ -3989,6 +4026,7 @@ export function createVoiceDemo(
 		if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 		lifecycle.interaction();
 		lifecycle.touch();
+		resumeAudioInGesture();
 		if (busy || state !== 'idle') return;
 
 		// A deliberate user tap-to-talk should cancel and take over rather than race with a
@@ -4173,6 +4211,7 @@ export function createVoiceDemo(
 		if (destroyed) return;
 		lifecycle.interaction();
 		lifecycle.touch();
+		resumeAudioInGesture();
 		const text = raw.trim();
 		if (!text || !canSendText) return;
 
@@ -4610,9 +4649,14 @@ export function createVoiceDemo(
 	// --- Connection lifecycle (H3) -------------------------------------------------------------
 	// Policy lives in connectionLifecycle.ts; this wires its side effects. Constructed after every
 	// `let` it reads (the snapshot is taken immediately).
+	/** A conversation is on: a turn is running, hands-free is armed, or a tap's connect is in flight. */
+	function computeInConversation(): boolean {
+		return (
+			state !== 'idle' || handsfreeArmed || busy || hermesBridgeActive || reportTurnId !== null
+		);
+	}
 	const lifecycleSnapshot = (): LifecycleSnapshot => {
-		const inConversation =
-			state !== 'idle' || handsfreeArmed || busy || hermesBridgeActive || reportTurnId !== null;
+		const inConversation = computeInConversation();
 		return {
 			quiescent:
 				!inConversation &&
@@ -4671,10 +4715,14 @@ export function createVoiceDemo(
 		onSuspend: (reason) => {
 			suspendReason = reason;
 			suspendCount += 1;
-			// BATTERY HOOK (later follow-up, deliberately NOT done here): this is where a suspended
-			// page should also stop the mic tracks (resetCapture()), suspend the AudioContext
-			// (audioCtx.suspend()) and release the screen wake lock. Do NOT touch the LazicLounge
-			// canvas animation (owner decision).
+			// Battery: a suspended page holds no mic and runs no audio engine. Order matters: the
+			// conversation is already ended and the transport closed (see connectionLifecycle.ts),
+			// so nothing is capturing or playing. Idempotent: a later 'hidden' upgrade calls it again.
+			// The playback/analyser objects stay valid (ctx suspended, not closed). The next tap
+			// re-acquires the mic through startListening()/ensureCapture() and resumes the context
+			// inside the gesture (resumeAudioInGesture). The screen wake lock follows `suspended`
+			// in LazicLounge. Do NOT touch the LazicLounge canvas animation (owner decision).
+			releaseMicAndAudio();
 		},
 		onResume: () => {
 			suspendReason = null;
@@ -4729,6 +4777,10 @@ export function createVoiceDemo(
 		},
 		get suspendReason() {
 			return suspendReason;
+		},
+		/** A conversation is on (turn running, hands-free armed, or a tap's connect in flight). */
+		get inConversation() {
+			return computeInConversation();
 		},
 		/** Subscribe to suspend/resume (e.g. a later battery follow-up). Returns an unsubscribe. */
 		onLifecycle(listener: LifecycleListener) {

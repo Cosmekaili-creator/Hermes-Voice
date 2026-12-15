@@ -11,6 +11,7 @@
 	import { readApprovalsEnabled, writeApprovalsEnabled } from '#lib/voice/approvals.ts';
 	import { createTimeline, type TimelineEntry } from '#lib/voice/timeline.svelte.ts';
 	import { createScreenWakeLock } from '#lib/wakeLock.ts';
+	import { createWakeLockController } from '#lib/wakeLockPolicy.ts';
 	import SettingsModal from './settings/SettingsModal.svelte';
 	import AmbientMode from './AmbientMode.svelte';
 	import ApprovalCard from './ApprovalCard.svelte';
@@ -254,6 +255,17 @@
 	});
 	let orbitSelectedId = $state<string | null>(null);
 	const wakeLock = createScreenWakeLock();
+	// Battery: the screen stays on only during a conversation (+ 30 s grace), never while the
+	// connection lifecycle has the page suspended. Policy in wakeLockPolicy.ts.
+	const wakeLockPolicy = createWakeLockController({
+		now: () => Date.now(),
+		setTimeout: (fn, ms) => setTimeout(fn, ms),
+		clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+		hold: (want) => void (want ? wakeLock.enable() : wakeLock.disable())
+	});
+	$effect(() => {
+		wakeLockPolicy.update({ inConversation: demo.inConversation, suspended: demo.suspended });
+	});
 	/** Must match AnalyserNode.frequencyBinCount for fftSize 512 (not fftSize itself). */
 	const freqBuf = new Uint8Array(256);
 	const idleBars = new Uint8Array(256); // near-flat idle/thinking — no fake speech motion
@@ -388,7 +400,6 @@
 	// onMount — not $effect. warm() reads busy/state; an $effect would re-run on tap,
 	// destroy the session in cleanup, and leave the UI stuck on "Connecting…".
 	onMount(() => {
-		void wakeLock.enable();
 		void demo.warm();
 		void shouldPrimeMic().then((prime) => {
 			if (!prime) return;
@@ -397,6 +408,7 @@
 			primerTimer = setTimeout(dismissPrimer, 12_000);
 		});
 		return () => {
+			wakeLockPolicy.dispose();
 			void wakeLock.disable();
 			dismissPrimer();
 			demo.destroy();
