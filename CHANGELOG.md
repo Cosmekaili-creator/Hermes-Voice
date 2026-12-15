@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Updating a saved memory note no longer crashes the server under a hardened systemd unit.** The previous note was backed up to `.prev` with `copyFile`, which on Linux also calls `fchown`; with `SystemCallFilter=~@privileged` the kernel killed the process (SIGSYS) and the update was lost. The backup is now a plain read plus the same atomic write used for the note.
 - **A conversation is no longer reset when the ephemeral token ages.** An open and ready realtime connection is reused regardless of how old its token is, and the page no longer re-mints tokens in the background while the socket is healthy.
 - **Benign provider errors no longer force a reconnect.** Server `error` events (an empty push-to-talk commit, a cancel with nothing to cancel, a response collision) are routed as events: only a real transport failure closes and reconnects, and a run of repeated non-benign errors escalates to one automatic reconnect.
 - **An orphan-connect guard** stops a connect that was abandoned meanwhile (reconnect attempt timed out, manual reconnect, tab closed) from installing a stale live session late.
