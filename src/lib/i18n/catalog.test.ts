@@ -39,3 +39,14 @@ describe('connection lifecycle messages', () => {
 		}
 	});
 });
+
+describe('instructions rejection message', () => {
+	it('error.sessionSetupRejected exists in every locale and is distinct from the generic connection errors', () => {
+		for (const locale of LOCALES) {
+			const text = catalog[locale]['error.sessionSetupRejected'];
+			expect(text.length).toBeGreaterThan(0);
+			expect(text).not.toBe(catalog[locale]['error.connectionLost']);
+			expect(text).not.toContain('{assistant}');
+		}
+	});
+});

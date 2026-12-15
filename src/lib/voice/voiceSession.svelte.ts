@@ -31,6 +31,7 @@ import {
 	type SuspendReason
 } from './connectionLifecycle';
 import { createConnectEpoch, isSupersededError, SupersededError } from './connectEpoch';
+import { instructionsSizeWarning } from './instructionsBudget';
 import { isTokenUsable, planRealtimeConnect, shouldWarmRecheck } from './connectionPolicy';
 import { PROVIDER_PCM_RATE } from './pcm';
 import {
@@ -61,6 +62,7 @@ import {
 	isBenignCancelError,
 	isBenignEmptyCommit,
 	isBenignResponseCollision,
+	isLikelyInstructionsRejection,
 	isOffline,
 	looksLikeVoiceFieldError,
 	sessionErrorForStatus,
@@ -1500,6 +1502,12 @@ export function createVoiceDemo(
 				autoReconnectLastError = { kind: 'key', key: 'error.sessionConnectTimeout' };
 			} else if (err instanceof VoiceAppError) {
 				autoReconnectLastError = { kind: 'key', key: err.code };
+				// The provider refused the session setup: resending the identical prompt would loop.
+				// Stop retrying now and show the specific error (manual Reconnect stays available).
+				if (err.code === 'error.sessionSetupRejected') {
+					finalizeAutoReconnectFailure();
+					return;
+				}
 			} else if (err instanceof VoiceRawError) {
 				autoReconnectLastError = { kind: 'raw', text: err.message };
 			} else {
@@ -1672,12 +1680,19 @@ export function createVoiceDemo(
 		};
 	}
 
-	function connectFailure(err: unknown): never {
+	function connectFailure(err: unknown, provider?: ProviderId): never {
 		if (err instanceof VoiceAppError) throw err;
 		if (err instanceof VoiceRawError) throw err;
 		if (err instanceof Error && err.message === 'destroyed') throw err;
 		// Superseded connects are abandoned on purpose by whoever superseded them: never shown.
 		if (isSupersededError(err)) throw err;
+		// The provider dropped the socket right after our session.update (abnormal close, never
+		// session.updated): most likely it refused the session setup (e.g. instructions too long).
+		// Say so specifically; the auto-reconnect loop does not retry this (it would resend the
+		// same prompt), a manual Reconnect is still available (reconnect = true).
+		if (provider && isLikelyInstructionsRejection(err, provider)) {
+			throw new VoiceAppError('error.sessionSetupRejected', true);
+		}
 		const message = err instanceof Error ? err.message : '';
 		const mapped = CONNECT_ERROR_CODES[message as keyof typeof CONNECT_ERROR_CODES];
 		if (mapped) throw new VoiceAppError(mapped, true);
@@ -3371,6 +3386,12 @@ export function createVoiceDemo(
 						asyncTasksEnabled,
 						memoryOn
 					);
+					const size = instructionsSizeWarning(instructions);
+					// Breadcrumb only (sizes, never content): lets a later provider rejection be
+					// correlated with a large prompt. Nothing is enforced.
+					if (size.over) {
+						console.warn('[voice] instructions large', { chars: size.chars, bytes: size.bytes });
+					}
 					const vad = turnDetectionForMode();
 					// Remember what the provider is actually told (resets on close below).
 					idleCheckInLive = vadHasIdleTimeout(vad);
@@ -3410,10 +3431,10 @@ export function createVoiceDemo(
 						);
 						voiceFallbackNotice = 'error.voiceFallbackApplied';
 					} catch (fallbackErr) {
-						connectFailure(fallbackErr);
+						connectFailure(fallbackErr, mintedToken.provider);
 					}
 				} else {
-					connectFailure(err);
+					connectFailure(err, mintedToken.provider);
 				}
 			}
 			// A connect abandoned meanwhile (reconnect attempt timed out, manual reconnect, destroy)

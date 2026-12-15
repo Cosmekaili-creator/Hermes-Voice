@@ -1,5 +1,6 @@
 /** /api/session failure classification — pure so it can be unit tested (node project). */
 import type { VoiceErrorCode } from '../i18n/types';
+import { RealtimeConnectError, type ProviderId } from '../providers/types';
 
 /** Map a non-2xx /api/session status onto a specific i18n error key. */
 export function sessionErrorForStatus(status: number): VoiceErrorCode {
@@ -119,4 +120,21 @@ export const CONNECT_ERROR_CODES = {
 export function looksLikeVoiceFieldError(err: unknown): boolean {
 	const message = err instanceof Error ? err.message : typeof err === 'string' ? err : '';
 	return /\bvoice\b/i.test(message);
+}
+
+/**
+ * A connect that died with an abnormal close (1006) after the `session.update` went out and before
+ * `session.updated` came back: on xAI the signature of the provider refusing the session setup
+ * (e.g. an over-long prompt, observed once on 2026-12-13, not reproducible in probes). Retrying
+ * with the identical prompt would just loop, so the caller reports a specific error and does not
+ * auto-retry (a manual Reconnect is still allowed). `connect()` rejecting means `session.updated`
+ * was never received.
+ */
+export function isLikelyInstructionsRejection(err: unknown, provider: ProviderId): boolean {
+	return (
+		provider === 'xai' &&
+		err instanceof RealtimeConnectError &&
+		err.closeCode === 1006 &&
+		err.afterSessionUpdate
+	);
 }

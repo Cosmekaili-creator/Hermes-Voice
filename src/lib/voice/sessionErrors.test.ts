@@ -6,6 +6,7 @@ import {
 	isBenignCancelError,
 	isBenignEmptyCommit,
 	isBenignResponseCollision,
+	isLikelyInstructionsRejection,
 	isOffline,
 	looksLikeVoiceFieldError,
 	sessionErrorForStatus,
@@ -143,8 +144,7 @@ describe('createErrorStormGuard', () => {
 	});
 
 	it('reset() forgets history', () => {
-		let t = 0;
-		const g = createErrorStormGuard({ now: () => t });
+		const g = createErrorStormGuard({ now: () => 0 });
 		g.note();
 		g.note();
 		g.reset();
@@ -187,5 +187,26 @@ describe('connect failure classification (RealtimeConnectError)', () => {
 		).toBe(false);
 		expect(looksLikeVoiceFieldError('voice not supported')).toBe(true);
 		expect(looksLikeVoiceFieldError(undefined)).toBe(false);
+	});
+});
+
+describe('isLikelyInstructionsRejection', () => {
+	const rej = (code: number | undefined, after: boolean) =>
+		new RealtimeConnectError('websocketClosed', { closeCode: code, afterSessionUpdate: after });
+
+	it('xAI + 1006 after the session.update: yes', () => {
+		expect(isLikelyInstructionsRejection(rej(1006, true), 'xai')).toBe(true);
+	});
+	it('a 1006 before the session.update went out (handshake refused) is a transport failure', () => {
+		expect(isLikelyInstructionsRejection(rej(1006, false), 'xai')).toBe(false);
+	});
+	it('other close codes, a missing code, or other providers: no', () => {
+		expect(isLikelyInstructionsRejection(rej(1011, true), 'xai')).toBe(false);
+		expect(isLikelyInstructionsRejection(rej(undefined, true), 'xai')).toBe(false);
+		expect(isLikelyInstructionsRejection(rej(1006, true), 'openai')).toBe(false);
+	});
+	it('plain errors and non-errors: no', () => {
+		expect(isLikelyInstructionsRejection(new Error('websocketClosed'), 'xai')).toBe(false);
+		expect(isLikelyInstructionsRejection(undefined, 'xai')).toBe(false);
 	});
 });

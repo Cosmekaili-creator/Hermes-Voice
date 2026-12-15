@@ -59,6 +59,8 @@ export const es = {
 	'error.webrtcClosed': 'Conexión WebRTC cerrada',
 	'error.sdpExchangeFailed': 'Falló el intercambio SDP de la sesión de voz',
 	'error.connectionLost': 'Conexión perdida — pulsa para reconectar',
+	'error.sessionSetupRejected':
+		'El servicio de voz rechazó la configuración del asistente (¿instrucciones demasiado largas?) — pulsa para reintentar',
 	'error.noReply': 'Sin respuesta — inténtalo de nuevo',
 	'error.couldNotContinue': 'No se pudo continuar después de {assistant}',
 	'error.hermesTimeout': '{assistant} tardó demasiado — inténtalo de nuevo',
