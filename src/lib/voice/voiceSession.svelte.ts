@@ -24,6 +24,7 @@ import {
 	buildTaskReportResponseInstructions,
 	buildTaskReportRiderInstructions
 } from './instructions';
+import { createConnectEpoch, isSupersededError, SupersededError } from './connectEpoch';
 import { isTokenUsable, planRealtimeConnect, shouldWarmRecheck } from './connectionPolicy';
 import { PROVIDER_PCM_RATE } from './pcm';
 import {
@@ -470,6 +471,9 @@ export function createVoiceDemo(
 	/** Server `error` events are non-fatal for the socket (they arrive via onEvent only); this
 	 * escalates a run of non-benign ones to an automatic reconnect. */
 	const errorStorm = createErrorStormGuard();
+	/** RT-6: abandoning connects (timed-out reconnect attempt, manual reconnect, destroy) must not
+	 * leave a late-finishing connect installing an orphan live session — see connectEpoch.ts. */
+	const epoch = createConnectEpoch();
 	let turnId = 0;
 	let destroyed = false;
 	const voiceSessionId = readOrCreateVoiceSessionId();
@@ -1426,12 +1430,19 @@ export function createVoiceDemo(
 			finalizeAutoReconnectFailure();
 			return;
 		}
+		let attemptTimer: ReturnType<typeof setTimeout> | null = null;
 		try {
 			await Promise.race([
 				ensureRealtime(),
-				new Promise<never>((_, reject) =>
-					setTimeout(() => reject(new Error('autoReconnectAttemptTimedOut')), remainingMs)
-				)
+				new Promise<never>((_, reject) => {
+					attemptTimer = setTimeout(() => {
+						// The attempt is abandoned: whatever it eventually connects must close itself
+						// (epoch) instead of installing an orphan live session, and the next attempt
+						// must start its own connect rather than join this one.
+						abandonConnects();
+						reject(new Error('autoReconnectAttemptTimedOut'));
+					}, remainingMs);
+				})
 			]);
 		} catch (err) {
 			// A superseded (already-abandoned) attempt's timeout/rejection can still land here
@@ -1439,6 +1450,8 @@ export function createVoiceDemo(
 			// CURRENT sequence's autoReconnectLastError with a stale one. Same staleness idiom
 			// used everywhere else in this feature.
 			if (destroyed || gen !== autoReconnectGeneration) return;
+			// Abandoned on purpose by whoever superseded it, who owns what happens next.
+			if (isSupersededError(err)) return;
 			// Capture this attempt's real failure so the LAST one is what the user eventually
 			// sees (see finalizeAutoReconnectFailure()) instead of the original transport-drop
 			// reason or nothing at all. Prefer the structured error shapes ensureRealtime()'s
@@ -1462,14 +1475,13 @@ export function createVoiceDemo(
 			}
 			scheduleNextAutoReconnectAttempt(gen);
 			return;
+		} finally {
+			if (attemptTimer !== null) clearTimeout(attemptTimer);
 		}
-		// A late-resolving ensureRealtime() that "wins" the race after our own timeout already
-		// rejected (and this generation has since moved on / been superseded) is the same
-		// stale-resolve-after-generation-bump category as everywhere else in this file — the
-		// check below still guards it correctly. ensureRealtime() assigns `client = rt`
-		// unconditionally on its own success regardless of caller, so a stale-but-eventually-
-		// successful attempt still installs a working client "too late" from this function's
-		// perspective, which is harmless, not a bug.
+		// A late-resolving ensureRealtime() after our own timeout can no longer install an orphan
+		// session: the timeout (and finalizeAutoReconnectFailure/forceReconnect/destroy) abandon
+		// the connect epoch, so that connect closes its own client (RT-6, see connectEpoch.ts)
+		// and rejects with SupersededError. The generation check below guards the rest.
 		if (destroyed || gen !== autoReconnectGeneration) return;
 		needsReconnect = false;
 		clearAutoReconnect();
@@ -1479,6 +1491,7 @@ export function createVoiceDemo(
 	}
 
 	function finalizeAutoReconnectFailure() {
+		abandonConnects();
 		hardDisarmCapture();
 		try {
 			client?.close();
@@ -1556,6 +1569,12 @@ export function createVoiceDemo(
 		return isTokenUsable({ receivedAt: token.receivedAt, consumed: tokenConsumed }, Date.now());
 	}
 
+	/** Abandon every connect in flight: the late one closes its own client instead of installing it. */
+	function abandonConnects() {
+		epoch.invalidate();
+		realtimeInFlight = null;
+	}
+
 	function connectPlan() {
 		return planRealtimeConnect({
 			clientOpen: !!client?.open,
@@ -1565,8 +1584,10 @@ export function createVoiceDemo(
 	}
 
 	/** Mint a fresh token, store it as the current one and remember the provider. */
-	async function refreshToken(): Promise<MintResult> {
+	async function refreshToken(ep?: number): Promise<MintResult> {
 		const minted = await mintSession();
+		// A connect abandoned while minting must not overwrite the token of its successor.
+		if (ep !== undefined && !epoch.isCurrent(ep)) throw new SupersededError();
 		token = minted;
 		tokenConsumed = false;
 		knownProvider = minted.provider;
@@ -1621,6 +1642,8 @@ export function createVoiceDemo(
 		if (err instanceof VoiceAppError) throw err;
 		if (err instanceof VoiceRawError) throw err;
 		if (err instanceof Error && err.message === 'destroyed') throw err;
+		// Superseded connects are abandoned on purpose by whoever superseded them: never shown.
+		if (isSupersededError(err)) throw err;
 		const message = err instanceof Error ? err.message : '';
 		const mapped = CONNECT_ERROR_CODES[message as keyof typeof CONNECT_ERROR_CODES];
 		if (mapped) throw new VoiceAppError(mapped, true);
@@ -3204,8 +3227,9 @@ export function createVoiceDemo(
 		if (connectPlan() === 'reuse') return client!;
 		if (realtimeInFlight) return realtimeInFlight;
 
-		realtimeInFlight = (async () => {
+		const inFlight = (async () => {
 			if (connectPlan() === 'reuse') return client!;
+			const ep = epoch.begin();
 
 			// Notes fetch runs alongside mint + connect; it is awaited (briefly) further down.
 			const memoryFetch = memoryInjector && !memoryInjector.broken ? memoryInjector.start() : null;
@@ -3216,8 +3240,9 @@ export function createVoiceDemo(
 			ignoringServerResponse = false;
 			serverIdlePendingAt = null;
 
-			if (connectPlan() === 'mint-then-connect') await refreshToken();
+			if (connectPlan() === 'mint-then-connect') await refreshToken(ep);
 			if (destroyed) throw new Error('destroyed');
+			if (!epoch.isCurrent(ep)) throw new SupersededError();
 			if (!token) throw new VoiceAppError('error.sessionUnavailable', true);
 			const mintedToken = token;
 
@@ -3340,6 +3365,7 @@ export function createVoiceDemo(
 				// minted token, with the provider default voice — only when the failure
 				// plausibly references the voice field and we weren't already requesting
 				// the default (no point retrying with an identical value).
+				if (!epoch.isCurrent(ep)) throw new SupersededError();
 				if (requestedVoice !== caps.defaultVoice && looksLikeVoiceFieldError(err)) {
 					try {
 						rt = await attemptConnect(caps.defaultVoice);
@@ -3354,6 +3380,9 @@ export function createVoiceDemo(
 					connectFailure(err);
 				}
 			}
+			// A connect abandoned meanwhile (reconnect attempt timed out, manual reconnect, destroy)
+			// closes its own late client here instead of installing an orphan live session.
+			rt = epoch.adopt(ep, rt);
 			if (destroyed) {
 				rt.close();
 				throw new Error('destroyed');
@@ -3366,6 +3395,7 @@ export function createVoiceDemo(
 			// (it never reaches onError) and trips the page breaker, so it costs the notes only.
 			if (memoryInjector) {
 				await memoryInjector.inject(rt, memoryFetch, () => !destroyed);
+				rt = epoch.adopt(ep, rt);
 				if (destroyed) {
 					rt.close();
 					throw new Error('destroyed');
@@ -3376,11 +3406,13 @@ export function createVoiceDemo(
 			syncMicSend();
 			return rt;
 		})();
+		realtimeInFlight = inFlight;
 
 		try {
-			return await realtimeInFlight;
+			return await inFlight;
 		} finally {
-			realtimeInFlight = null;
+			// Only clear our own entry: an abandoned connect must not wipe its successor's.
+			if (realtimeInFlight === inFlight) realtimeInFlight = null;
 		}
 	}
 
@@ -3699,7 +3731,7 @@ export function createVoiceDemo(
 		if (busy || state !== 'idle' || hermesBridgeActive) return;
 		if (warmInFlight) return warmInFlight;
 
-		warmInFlight = (async () => {
+		const warming = (async () => {
 			try {
 				// Soft-touch AudioContext only if already running — never block mint on resume()
 				if (audioCtx?.state === 'running' && !playback) {
@@ -3731,10 +3763,14 @@ export function createVoiceDemo(
 				}
 			} catch {
 				/* silent — startListening surfaces errors */
-			} finally {
-				warmInFlight = null;
 			}
 		})();
+		warmInFlight = warming;
+		// Cleared after the assignment (a body that finishes synchronously must not leave a
+		// settled promise stuck in warmInFlight), and only if it is still ours.
+		void warming.finally(() => {
+			if (warmInFlight === warming) warmInFlight = null;
+		});
 
 		if (!warmRecheckTimer) {
 			warmRecheckTimer = setInterval(() => {
@@ -3799,6 +3835,11 @@ export function createVoiceDemo(
 		} catch (err) {
 			if (destroyed || myTurn !== turnId) return;
 			hardDisarmCapture();
+			// Abandoned connect (see connectEpoch.ts): never an error for the user.
+			if (isSupersededError(err)) {
+				setIdle();
+				return;
+			}
 			const name = err instanceof DOMException ? err.name : '';
 			if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
 				setIdle({ kind: 'key', key: 'error.micDenied' });
@@ -3908,6 +3949,10 @@ export function createVoiceDemo(
 				return;
 			}
 			hardDisarmCapture();
+			if (isSupersededError(err)) {
+				setIdle();
+				return;
+			}
 			const name = err instanceof DOMException ? err.name : '';
 			if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
 				fail('error.micDenied');
@@ -4125,6 +4170,10 @@ export function createVoiceDemo(
 				busy = false;
 				return;
 			}
+			if (isSupersededError(err)) {
+				setIdle();
+				return;
+			}
 			const name = err instanceof DOMException ? err.name : '';
 			if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
 				hardDisarmCapture();
@@ -4311,6 +4360,7 @@ export function createVoiceDemo(
 		if (destroyed || busy || state !== 'idle' || hermesBridgeActive || handsfreeArmed) return;
 		// A manual reconnect action always cancels/supersedes any pending automatic retry.
 		clearAutoReconnect();
+		abandonConnects();
 		try {
 			client?.close();
 		} catch {
@@ -4358,7 +4408,7 @@ export function createVoiceDemo(
 		suppressIdleForTool = false;
 		needsReconnect = false;
 		warmInFlight = null;
-		realtimeInFlight = null;
+		abandonConnects();
 		greetingPrefetch = null;
 		greetingTurnId = null;
 		// Deliberate, documented v1 limitation, not an oversight: closing the tab or
