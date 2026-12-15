@@ -25,6 +25,16 @@ describe('connect epoch', () => {
 		expect(c.close).toHaveBeenCalledTimes(1);
 	});
 
+	it('hidden during a warm connect: the transport close invalidates it, the late client is closed, not installed', async () => {
+		const e = createConnectEpoch();
+		const n = e.begin(); // warm() -> ensureRealtime() starts connecting
+		const c = fakeClient();
+		const connect = new Promise<typeof c>((resolve) => setTimeout(() => resolve(c), 10));
+		e.invalidate(); // lifecycle closeTransport() while the handshake is in flight
+		await expect(connect.then((rt) => e.adopt(n, rt))).rejects.toBeInstanceOf(SupersededError);
+		expect(c.close).toHaveBeenCalledTimes(1);
+	});
+
 	it('a newer begin supersedes an older connect, which closes its client', () => {
 		const e = createConnectEpoch();
 		const first = e.begin();

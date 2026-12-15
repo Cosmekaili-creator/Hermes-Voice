@@ -19,6 +19,7 @@ export const en = {
 	'status.speaking': '{assistant} speaking…',
 	'status.connecting': 'Connecting…',
 	'status.cancelled': 'Cancelled',
+	'status.paused': 'Paused — tap to continue',
 	'status.micLive': 'Mic on — speak to interrupt',
 	'status.micMuted': 'Mic off while {assistant} speaks',
 	'status.resultsReady': 'results ready',

@@ -21,6 +21,7 @@ export const es = {
 	'status.speaking': '{assistant} hablando…',
 	'status.connecting': 'Conectando…',
 	'status.cancelled': 'Cancelado',
+	'status.paused': 'En pausa — pulsa para continuar',
 	'status.micLive': 'Micrófono activo — habla para interrumpir',
 	'status.micMuted': 'Micrófono apagado mientras habla {assistant}',
 	'status.resultsReady': 'resultados listos',

@@ -24,6 +24,12 @@ import {
 	buildTaskReportResponseInstructions,
 	buildTaskReportRiderInstructions
 } from './instructions';
+import {
+	createConnectionLifecycle,
+	type LifecycleListener,
+	type LifecycleSnapshot,
+	type SuspendReason
+} from './connectionLifecycle';
 import { createConnectEpoch, isSupersededError, SupersededError } from './connectEpoch';
 import { isTokenUsable, planRealtimeConnect, shouldWarmRecheck } from './connectionPolicy';
 import { PROVIDER_PCM_RATE } from './pcm';
@@ -297,6 +303,15 @@ export function createVoiceDemo(
 	let networkWatchAttached = false;
 	/** True while hands-free is armed for continuous listen (may outlive UI idle briefly). */
 	let handsfreeArmed = $state(false);
+	/** Why the realtime connection is suspended (H3 — see connectionLifecycle.ts), else null.
+	 * Reactive mirror of the lifecycle's own state, for the UI. */
+	let suspendReason = $state<SuspendReason | null>(null);
+	/** Number of suspensions so far: lets handleVisibilityChange tell whether `lifecycle.visible()`
+	 * just suspended/resumed (it then already re-warmed: no recoverConnection on top). */
+	let suspendCount = 0;
+	/** Hands-free "away" bookkeeping: with lastAssistantTurnEndedAt the latest stamp wins. */
+	let lastUserSpeechAt = 0;
+	let armedAt = 0;
 	/**
 	 * Opt-in idle check-in bookkeeping (VoicePersona.idleCheckInMs; all inert while that is
 	 * null). `idleCheckInLive` mirrors whether the turn_detection last SENT to the provider
@@ -845,6 +860,8 @@ export function createVoiceDemo(
 	 */
 	function recoverConnection() {
 		if (destroyed) return;
+		// Suspended on purpose (idle/away/hidden): nothing to recover, a tap or visible() re-warms.
+		if (lifecycle.suspended) return;
 		if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
 		if (isOffline()) return;
 
@@ -887,6 +904,7 @@ export function createVoiceDemo(
 
 	const handleOnline = () => {
 		online = true;
+		if (lifecycle.suspended) return;
 		// A network change is itself a strong enough signal — no debounce needed.
 		recoverConnection();
 	};
@@ -903,14 +921,24 @@ export function createVoiceDemo(
 			hiddenSince = Date.now();
 			// Locked phone / app switch: the page may never come back, so send what we have.
 			flushMemory();
+			// H3: the lifecycle closes the connection after a short grace (see connectionLifecycle.ts).
+			lifecycle.hidden();
 			return;
 		}
 		startTaskStream();
 		const hiddenMs = hiddenSince !== null ? Date.now() - hiddenSince : 0;
 		hiddenSince = null;
+		// H3: coming back may suspend (frozen timers) and/or resume (re-warm a fresh connection).
+		// Either way a connection was already (re)built here: no recoverConnection() on top.
+		const wasSuspended = lifecycle.suspended;
+		const countBefore = suspendCount;
+		lifecycle.visible();
+		if (wasSuspended || suspendCount !== countBefore) return;
 		if (hiddenMs < BACKGROUND_SUSPECT_MS) return;
 		recoverConnection();
 	};
+	/** Any real user input resumes an idle/away suspension (see connectionLifecycle.ts). */
+	const handleUserInteraction = () => lifecycle.interaction();
 	/** The page is going away (tab closed, navigated, reload): last chance to send the notes. */
 	const handlePageHide = () => {
 		flushMemory(true);
@@ -929,6 +957,9 @@ export function createVoiceDemo(
 		document.addEventListener('visibilitychange', handleVisibilityChange);
 		window.addEventListener('pageshow', handlePageShow);
 		if (memoryOn) window.addEventListener('pagehide', handlePageHide);
+		window.addEventListener('pointerdown', handleUserInteraction, { capture: true, passive: true });
+		window.addEventListener('keydown', handleUserInteraction, { capture: true, passive: true });
+		window.addEventListener('focus', handleUserInteraction);
 	}
 
 	function detachNetworkWatch() {
@@ -939,6 +970,9 @@ export function createVoiceDemo(
 		document.removeEventListener('visibilitychange', handleVisibilityChange);
 		window.removeEventListener('pageshow', handlePageShow);
 		window.removeEventListener('pagehide', handlePageHide);
+		window.removeEventListener('pointerdown', handleUserInteraction, { capture: true });
+		window.removeEventListener('keydown', handleUserInteraction, { capture: true });
+		window.removeEventListener('focus', handleUserInteraction);
 	}
 
 	function clearCaptionFadeTimer() {
@@ -2947,6 +2981,7 @@ export function createVoiceDemo(
 				// Track regardless of provider/barge-in support — consumeGreeting() relies on
 				// this even when the barge-in early-return below skips everything else.
 				userSpeechActive = true;
+				lastUserSpeechAt = Date.now();
 				// The user is back: a fresh stretch of silence may check in again. Only the flags
 				// reset here; the timer itself is re-enabled at speech_stopped (no session.update
 				// mid-utterance). Must stay above the barge-in early return below.
@@ -3099,6 +3134,7 @@ export function createVoiceDemo(
 				return;
 			}
 			case 'response.done': {
+				lifecycle.touch();
 				// Tail of a server-initiated response we cancelled: nothing of it was shown.
 				if (ignoringServerResponse) {
 					ignoringServerResponse = false;
@@ -3728,6 +3764,9 @@ export function createVoiceDemo(
 		// flag is off).
 		startTaskStream();
 		if (destroyed) return;
+		// H3: a suspended or hidden page does not connect; visible()/a tap re-warms.
+		if (lifecycle.suspended) return;
+		if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 		if (busy || state !== 'idle' || hermesBridgeActive) return;
 		if (warmInFlight) return warmInFlight;
 
@@ -3777,7 +3816,7 @@ export function createVoiceDemo(
 				if (destroyed) return;
 				if (
 					!shouldWarmRecheck({
-						suspended: false,
+						suspended: lifecycle.suspended,
 						hidden: typeof document !== 'undefined' && document.visibilityState === 'hidden',
 						busy,
 						state,
@@ -3858,7 +3897,12 @@ export function createVoiceDemo(
 	}
 
 	async function startListening() {
-		if (destroyed || busy || state !== 'idle') return;
+		if (destroyed) return;
+		// A hidden page never opens the mic or a connection (the lifecycle would close it again).
+		if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+		lifecycle.interaction();
+		lifecycle.touch();
+		if (busy || state !== 'idle') return;
 
 		// A deliberate user tap-to-talk should cancel and take over rather than race with a
 		// background auto-retry.
@@ -3894,6 +3938,7 @@ export function createVoiceDemo(
 			// session.update below already carries the idle timer (no second update after arming).
 			if (persona.idleCheckInMs !== null && talkMode === 'handsfree') {
 				handsfreeArmed = true;
+				armedAt = Date.now();
 				idleCheckInSuppressed = false;
 				idleCheckInCount = 0;
 			}
@@ -3906,6 +3951,7 @@ export function createVoiceDemo(
 			needsReconnect = false;
 			if (talkMode === 'handsfree') {
 				handsfreeArmed = true;
+				armedAt = Date.now();
 			}
 			state = 'listening';
 			syncMicSend();
@@ -4038,6 +4084,8 @@ export function createVoiceDemo(
 	 */
 	async function sendText(raw: string) {
 		if (destroyed) return;
+		lifecycle.interaction();
+		lifecycle.touch();
 		const text = raw.trim();
 		if (!text || !canSendText) return;
 
@@ -4192,7 +4240,15 @@ export function createVoiceDemo(
 		}
 	}
 
-	function disarmHandsfree() {
+	/**
+	 * End the whole conversation: memory review + flush, recording finish, hands-free disarm,
+	 * everything in flight cancelled, back to idle. This is the body of the "stop" gesture
+	 * (disarmHandsfree), moved here verbatim and parameterised only by the haptic pulse and the
+	 * status shown afterwards. Also used by the connection lifecycle (hidden / away) with no
+	 * haptic and the "Paused" status. It covers a PTT turn still listening (buffer cleared,
+	 * never committed) and a connect in flight (turnId bump makes the starter bail, busy cleared).
+	 */
+	function endConversation(opts: { haptic: boolean; status?: StatusOverride }) {
 		fireMemoryReview();
 		flushMemory();
 		handsfreeArmed = false;
@@ -4210,7 +4266,7 @@ export function createVoiceDemo(
 		// populated even though reportTurnId itself can't be set yet when this runs; without
 		// this the claim would dangle server-side in 'reporting' for the full TTL.
 		releaseReportTurn(true);
-		pulse([10, 40, 10]);
+		if (opts.haptic) pulse([10, 40, 10]);
 		safeCancelResponse();
 		try {
 			client?.clearInputBuffer();
@@ -4220,7 +4276,11 @@ export function createVoiceDemo(
 		playback?.interrupt();
 		clearCaptions();
 		capture?.stop();
-		setIdle();
+		setIdle(opts.status ?? null);
+	}
+
+	function disarmHandsfree() {
+		endConversation({ haptic: true });
 	}
 
 	/** Speaking tap: stop + disarm (may clear buffer). Distinct from barge-in. */
@@ -4266,6 +4326,8 @@ export function createVoiceDemo(
 
 	function toggle() {
 		if (destroyed) return;
+		lifecycle.interaction();
+		lifecycle.touch();
 		if (hermesBridgeActive) {
 			confirmCancelHermes();
 			return;
@@ -4298,6 +4360,8 @@ export function createVoiceDemo(
 
 	function setTalkMode(mode: TalkMode) {
 		if (!isTalkMode(mode) || mode === talkMode) return;
+		lifecycle.interaction();
+		lifecycle.touch();
 
 		// A mode switch abandons the in-progress conversation for review purposes — it is
 		// not one of the explicit "I'm done" gestures fireMemoryReview() hooks, so this is
@@ -4357,7 +4421,10 @@ export function createVoiceDemo(
 	 * the change simply applies on the next natural reconnect/session instead.
 	 */
 	async function forceReconnect(): Promise<void> {
-		if (destroyed || busy || state !== 'idle' || hermesBridgeActive || handsfreeArmed) return;
+		if (destroyed) return;
+		lifecycle.interaction();
+		lifecycle.touch();
+		if (busy || state !== 'idle' || hermesBridgeActive || handsfreeArmed) return;
 		// A manual reconnect action always cancels/supersedes any pending automatic retry.
 		clearAutoReconnect();
 		abandonConnects();
@@ -4374,6 +4441,7 @@ export function createVoiceDemo(
 
 	function destroy() {
 		destroyed = true;
+		lifecycle.dispose();
 		busy = false;
 		handsfreeArmed = false;
 		clearThinkTimer();
@@ -4445,6 +4513,82 @@ export function createVoiceDemo(
 		}
 	}
 
+	// --- Connection lifecycle (H3) -------------------------------------------------------------
+	// Policy lives in connectionLifecycle.ts; this wires its side effects. Constructed after every
+	// `let` it reads (the snapshot is taken immediately).
+	const lifecycleSnapshot = (): LifecycleSnapshot => {
+		const inConversation =
+			state !== 'idle' || handsfreeArmed || busy || hermesBridgeActive || reportTurnId !== null;
+		return {
+			quiescent:
+				!inConversation &&
+				!autoReconnectActive &&
+				autoReconnectTimer === null &&
+				realtimeInFlight === null &&
+				warmInFlight === null &&
+				!claimInFlight,
+			inConversation,
+			state,
+			handsfreeArmed,
+			userSpeechActive,
+			lastActivityAt: Math.max(lastUserSpeechAt, lastAssistantTurnEndedAt, armedAt)
+		};
+	};
+	const lifecycle = createConnectionLifecycle({
+		now: () => Date.now(),
+		setTimeout: (fn, ms) => setTimeout(fn, ms),
+		clearTimeout: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+		setInterval: (fn, ms) => setInterval(fn, ms),
+		clearInterval: (id) => clearInterval(id as ReturnType<typeof setInterval>),
+		snapshot: lifecycleSnapshot,
+		endConversation: () =>
+			endConversation({ haptic: false, status: { kind: 'key', key: 'status.paused' } }),
+		flush: () => {
+			flushMemory();
+			if (memoryIdleTimer !== null) {
+				clearTimeout(memoryIdleTimer);
+				memoryIdleTimer = null;
+			}
+		},
+		closeTransport: () => {
+			// Abandon connects in flight (their late client closes itself), stop every retry and
+			// recheck timer, and drop the client + token: the next connect is a fresh conversation.
+			abandonConnects();
+			clearAutoReconnect();
+			clearWarmRecheck();
+			warmInFlight = null;
+			try {
+				client?.close();
+			} catch {
+				/* ignore */
+			}
+			client = null;
+			token = null;
+			idleCheckInLive = false;
+			ignoringServerResponse = false;
+			serverIdlePendingAt = null;
+			needsReconnect = false;
+		},
+		rewarm: () => {
+			void warm();
+		}
+	});
+	lifecycle.subscribe({
+		onSuspend: (reason) => {
+			suspendReason = reason;
+			suspendCount += 1;
+			// BATTERY HOOK (later follow-up, deliberately NOT done here): this is where a suspended
+			// page should also stop the mic tracks (resetCapture()), suspend the AudioContext
+			// (audioCtx.suspend()) and release the screen wake lock. Do NOT touch the LazicLounge
+			// canvas animation (owner decision).
+		},
+		onResume: () => {
+			suspendReason = null;
+		}
+	});
+	// A page that starts hidden (restored background tab) begins its hidden grace right away.
+	if (typeof document !== 'undefined' && document.visibilityState === 'hidden') lifecycle.hidden();
+
 	return {
 		get state() {
 			return state;
@@ -4481,6 +4625,17 @@ export function createVoiceDemo(
 		},
 		get provider() {
 			return token?.provider ?? knownProvider;
+		},
+		/** H3: true while the connection is closed on purpose (idle / away / hidden). */
+		get suspended() {
+			return suspendReason !== null;
+		},
+		get suspendReason() {
+			return suspendReason;
+		},
+		/** Subscribe to suspend/resume (e.g. a later battery follow-up). Returns an unsubscribe. */
+		onLifecycle(listener: LifecycleListener) {
+			return lifecycle.subscribe(listener);
 		},
 		get waitElapsedSec() {
 			return waitElapsedSec;

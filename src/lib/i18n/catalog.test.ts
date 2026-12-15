@@ -28,3 +28,14 @@ describe('locale catalogs', () => {
 		}
 	});
 });
+
+describe('connection lifecycle messages', () => {
+	it('status.paused exists in every locale and is a plain, non-empty string', () => {
+		for (const locale of LOCALES) {
+			const text = catalog[locale]['status.paused'];
+			expect(typeof text).toBe('string');
+			expect(text.length).toBeGreaterThan(0);
+			expect(text).not.toContain('{assistant}');
+		}
+	});
+});
