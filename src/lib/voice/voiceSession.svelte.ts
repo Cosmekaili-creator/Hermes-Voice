@@ -24,6 +24,7 @@ import {
 	buildTaskReportResponseInstructions,
 	buildTaskReportRiderInstructions
 } from './instructions';
+import { isTokenUsable, planRealtimeConnect, shouldWarmRecheck } from './connectionPolicy';
 import { PROVIDER_PCM_RATE } from './pcm';
 import {
 	classifyResponseCreated,
@@ -139,7 +140,6 @@ class VoiceRawError extends Error {
 
 const THINK_TIMEOUT_MS = 18000;
 const HERMES_BRIDGE_TIMEOUT_MS = 150_000;
-const TOKEN_SKEW_MS = 30_000;
 const WAIT_TICK_MS = 1000;
 const WAIT_PHRASE_EVERY_TICKS = 4;
 const WARM_RECHECK_MS = 60_000;
@@ -175,6 +175,9 @@ const REPORT_RECHECK_MS = 3_000;
 type MintResult = {
 	value: string;
 	expires_at: number;
+	/** Local clock when the mint response arrived: token age is judged by this, never by
+	 * `expires_at` (which depends on the device clock being right). */
+	receivedAt: number;
 	provider: ProviderId;
 	model: string;
 	voice: string;
@@ -435,6 +438,11 @@ export function createVoiceDemo(
 	let playback: PlaybackHandle | null = null;
 	let client: RealtimeClient | null = null;
 	let token = $state.raw<MintResult | null>(null);
+	/** True once `token` was used to open a connection (any attempt that reached onopen): the
+	 * secret is single-use in spirit, so a NEW connection mints its own. Reset on every mint. */
+	let tokenConsumed = false;
+	/** Provider learned from the first successful mint; survives `token = null`. */
+	let knownProvider: ProviderId | null = null;
 	/**
 	 * Non-fatal notice key set when the connect-time voice fallback (see
 	 * `ensureRealtime()`) actually fires — i.e. a per-binding `voiceId` was rejected by
@@ -631,7 +639,7 @@ export function createVoiceDemo(
 	}
 
 	function activeProvider(): ProviderId {
-		return token?.provider ?? 'xai';
+		return token?.provider ?? knownProvider ?? 'xai';
 	}
 
 	/** Locale for every prompt builder: a binding that pins its spoken language wins over the
@@ -1541,10 +1549,28 @@ export function createVoiceDemo(
 		void startListening();
 	}
 
+	/** A usable token: unconsumed and young by LOCAL age (see connectionPolicy.ts). Only a NEW
+	 * connection cares; an open+ready client is reused whatever the token's age. */
 	function tokenFresh(): boolean {
 		if (!token?.value) return false;
-		if (!Number.isFinite(token.expires_at)) return true;
-		return Date.now() < token.expires_at * 1000 - TOKEN_SKEW_MS;
+		return isTokenUsable({ receivedAt: token.receivedAt, consumed: tokenConsumed }, Date.now());
+	}
+
+	function connectPlan() {
+		return planRealtimeConnect({
+			clientOpen: !!client?.open,
+			clientReady: !!client?.ready,
+			tokenUsable: tokenFresh()
+		});
+	}
+
+	/** Mint a fresh token, store it as the current one and remember the provider. */
+	async function refreshToken(): Promise<MintResult> {
+		const minted = await mintSession();
+		token = minted;
+		tokenConsumed = false;
+		knownProvider = minted.provider;
+		return minted;
 	}
 
 	async function mintSession(): Promise<MintResult> {
@@ -1584,6 +1610,7 @@ export function createVoiceDemo(
 		return {
 			value: body.value,
 			expires_at: typeof body.expires_at === 'number' ? body.expires_at : 0,
+			receivedAt: Date.now(),
 			provider: body.provider,
 			model: typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '',
 			voice: typeof body.voice === 'string' && body.voice.trim() ? body.voice.trim() : ''
@@ -3174,11 +3201,11 @@ export function createVoiceDemo(
 	}
 
 	async function ensureRealtime(): Promise<RealtimeClient> {
-		if (client?.open && client.ready && tokenFresh()) return client;
+		if (connectPlan() === 'reuse') return client!;
 		if (realtimeInFlight) return realtimeInFlight;
 
 		realtimeInFlight = (async () => {
-			if (client?.open && client.ready && tokenFresh()) return client;
+			if (connectPlan() === 'reuse') return client!;
 
 			// Notes fetch runs alongside mint + connect; it is awaited (briefly) further down.
 			const memoryFetch = memoryInjector && !memoryInjector.broken ? memoryInjector.start() : null;
@@ -3189,16 +3216,18 @@ export function createVoiceDemo(
 			ignoringServerResponse = false;
 			serverIdlePendingAt = null;
 
-			if (!tokenFresh()) {
-				token = await mintSession();
-			} else if (!token) {
-				token = await mintSession();
-			}
+			if (connectPlan() === 'mint-then-connect') await refreshToken();
 			if (destroyed) throw new Error('destroyed');
 			if (!token) throw new VoiceAppError('error.sessionUnavailable', true);
 			const mintedToken = token;
 
 			const handlers = {
+				// The connection attempt reached the provider with this secret (success or not): it is
+				// spent — the next NEW connection mints its own. A voice-fallback retry inside this
+				// IIFE still reuses `mintedToken` (a local), as before.
+				onOpen: () => {
+					if (token === mintedToken) tokenConsumed = true;
+				},
 				onEvent: (ev: RealtimeServerEvent) => handleServerEvent(ev, turnId),
 				onError: (message: string) => {
 					if (destroyed) return;
@@ -3689,12 +3718,13 @@ export function createVoiceDemo(
 					}
 				}
 				if (destroyed || busy || state !== 'idle' || hermesBridgeActive) return;
-				if (!tokenFresh()) {
-					token = await mintSession();
-				}
-				if (destroyed || busy || state !== 'idle' || hermesBridgeActive || !token) return;
-				// WebRTC needs a mic stream — mint-only warm. WS can pre-connect.
-				if (CAPABILITY_MATRIX[token.provider].transport === 'websocket_subprotocol') {
+				// Mint only when needed: once, to learn the provider (it decides what warming means).
+				// A healthy socket is never re-minted for; a tap or ensureRealtime() mints just in time.
+				if (!token && !knownProvider) await refreshToken();
+				const provider = token?.provider ?? knownProvider;
+				if (destroyed || busy || state !== 'idle' || hermesBridgeActive || !provider) return;
+				// WebRTC needs a mic stream — no background connect or re-mint. WS can pre-connect.
+				if (CAPABILITY_MATRIX[provider].transport === 'websocket_subprotocol') {
 					if (!client?.open || !client.ready) {
 						await ensureRealtime();
 					}
@@ -3709,11 +3739,19 @@ export function createVoiceDemo(
 		if (!warmRecheckTimer) {
 			warmRecheckTimer = setInterval(() => {
 				if (destroyed) return;
-				if (busy || state !== 'idle' || hermesBridgeActive) return;
-				if (tokenFresh() && token) {
-					if (CAPABILITY_MATRIX[token.provider].transport === 'webrtc') return;
-					if (client?.open && client.ready) return;
-				}
+				if (
+					!shouldWarmRecheck({
+						suspended: false,
+						hidden: typeof document !== 'undefined' && document.visibilityState === 'hidden',
+						busy,
+						state,
+						hermesBridgeActive,
+						provider: token?.provider ?? knownProvider,
+						clientOpen: !!client?.open,
+						clientReady: !!client?.ready
+					})
+				)
+					return;
 				void warm();
 			}, WARM_RECHECK_MS);
 		}
@@ -4392,7 +4430,7 @@ export function createVoiceDemo(
 			return micLive;
 		},
 		get provider() {
-			return token?.provider ?? null;
+			return token?.provider ?? knownProvider;
 		},
 		get waitElapsedSec() {
 			return waitElapsedSec;
